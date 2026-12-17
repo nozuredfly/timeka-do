@@ -336,14 +336,16 @@ function roundOut(m){ // 退勤：片付けの分を引いて、切り捨て
 /* ---------- 期間 ---------- */
 function defaultMonth(){
   const t = new Date();
-  const back = S.rule.ptype === '1' ? (t.getDate() > 15 ? 0 : 1) : (t.getDate() > 15 ? 1 : 2);
+  // 「○月分」はその月の15日で締める期間（タイムカードの「R8年12月」＝11/16〜12/15）。
+  // 16日以降に開いたら、締めたばかりの今月分。15日までは先月分。
+  const back = t.getDate() > 15 ? 0 : 1;
   const d = new Date(t.getFullYear(), t.getMonth() - back, 1);
   return d.getFullYear() + '-' + pad(d.getMonth()+1);
 }
 function periodOf(ym){
   const [y, m] = ym.split('-').map(Number);
-  const s = S.rule.ptype === '1' ? new Date(y, m-1, 1) : new Date(y, m-1, 16);
-  const e = S.rule.ptype === '1' ? new Date(y, m, 0) : new Date(y, m, 15);
+  const s = S.rule.ptype === '1' ? new Date(y, m-1, 1) : new Date(y, m-2, 16);
+  const e = S.rule.ptype === '1' ? new Date(y, m, 0) : new Date(y, m-1, 15);
   return { start: ymd(s), end: ymd(e), s, e };
 }
 function period(){ return periodOf($('#month').value || defaultMonth()); }
@@ -730,9 +732,10 @@ $('#btnParse').onclick = () => {
   const inPeriod = x => S.rows.some(r => { const [, mm, dd] = r.date.split('-').map(Number); return mm === x.m && dd === x.d; });
   if (withM.length && !withM.some(inPeriod)) {
     const f = withM[0], cur = period().s;
-    let y = cur.getFullYear(), m = S.rule.ptype === '1' ? f.m : (f.d >= 16 ? f.m : f.m - 1);
-    if (m < 1) m += 12;
-    if (m < cur.getMonth() + 1 - 6) y++; else if (m > cur.getMonth() + 1 + 6) y--;
+    let y = periodOf($('#month').value || defaultMonth()).e.getFullYear(), m = S.rule.ptype === '1' ? f.m : (f.d >= 16 ? f.m + 1 : f.m);
+    if (m > 12) m -= 12;
+    const curM = periodOf($('#month').value || defaultMonth()).e.getMonth() + 1;
+    if (m < curM - 6) y++; else if (m > curM + 6) y--;
     $('#month').value = y + '-' + pad(m);
     LS.set('tc_month', $('#month').value); showPeriod(); loadDraft();
     switched = `期間を ${period().start.replace(/-/g,'/')}〜${period().end.replace(/-/g,'/')} に切り替えました。`;
@@ -826,7 +829,7 @@ function showRule(){
   $('#r_bufIn').value = S.rule.bufIn; $('#r_bufOut').value = S.rule.bufOut; $('#r_weekly').checked = !!S.rule.weekly;
   $('#ruleText').textContent = `今：${S.rule.ptype === '1' ? '1日〜月末' : '16日〜翌月15日'}／退勤は${mode()}／始業前${S.rule.bufIn}分・片付け${S.rule.bufOut}分／研修生の週40時間 ${S.rule.weekly ? 'あり' : 'なし'}`;
   $('#cfgText').textContent = `現在：割増率 ${S.cfg.rate}（スプレッドシートの設定）`;
-  $('#monthLabel').textContent = '給与期間（' + (S.rule.ptype === '1' ? '1日〜月末' : '開始月の16日〜翌月15日') + '）';
+  $('#monthLabel').textContent = '給与期間（' + (S.rule.ptype === '1' ? '1日〜月末' : '○月分＝前の月の16日〜その月の15日。カードの「○月」と同じ') + '）';
 }
 $('#btnRule').onclick = () => {
   S.rule = { ptype: $('#r_ptype').value, mode: $('#r_mode').value, bufIn: +$('#r_bufIn').value || 0, bufOut: +$('#r_bufOut').value || 0, weekly: $('#r_weekly').checked };
@@ -835,8 +838,8 @@ $('#btnRule').onclick = () => {
 };
 
 /* ---------- 起動 ---------- */
-$('#month').value = LS.get('tc_month', defaultMonth());
-function showPeriod(){ const p = period(); $('#periodText').textContent = `${p.start.replace(/-/g,'/')} 〜 ${p.end.replace(/-/g,'/')}`; }
+$('#month').value = defaultMonth();   // 開くたびに、いま計算する月分にする
+function showPeriod(){ const p = period(), [y, m] = ($('#month').value || defaultMonth()).split('-').map(Number); $('#periodText').textContent = `${y}年${m}月分：${p.start.replace(/-/g,'/')} 〜 ${p.end.replace(/-/g,'/')}`; }
 $('#month').onchange = () => { LS.set('tc_month', $('#month').value); showPeriod(); loadDraft(); render(); };
 $('#name').onchange = onPersonChange;
 showRule();
