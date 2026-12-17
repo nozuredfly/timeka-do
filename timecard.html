@@ -439,14 +439,14 @@ function recalc(){
       : `前の期間の入力がこの端末にありません。初日（${DOW[s.getDay()]}曜）より前の同じ週（月曜から）の労働時間を入れてください。空欄なら0として計算します。`;
     applyWeekly(S.rows, cat, pw);
   }
-  let days = 0, reg = 0, ot = 0, wot = 0, base = 0, otp = 0;
+  let days = 0, reg = 0, ot = 0, wot = 0, base = 0, otp = 0, otMinR = 0, otMin1 = 0;
   const cnt = { T:0, A:0, B:0, S:0, P:0 };
   S.rows.forEach((r, i) => {
     const c = r._c;
     const el = document.getElementById('res' + i);
     if (!c) { if (el) el.innerHTML = r.code ? '<span>時刻を入力</span>' : '<span>休み</span>'; return; }
     const b = c.reg / 60 * wage, o = (c.ot + c.wot) / 60 * wage * (c.mult || rate);
-    days++; reg += c.reg; ot += c.ot; wot += c.wot; base += b; otp += o; cnt[r.code]++;
+    days++; reg += c.reg; ot += c.ot; wot += c.wot; base += b; otp += o; if (c.mult === 1) otMin1 += c.ot + c.wot; else otMinR += c.ot + c.wot; cnt[r.code]++;
     if (el) el.innerHTML = `<span class="rd">計算 <b>${fmtT(c.st)}〜${fmtT(c.en)}</b></span><span>休憩 <b>${fmtH(c.brk)}</b></span><span>労働 <b>${fmtH(c.reg)}</b></span>`
       + `<span class="ot">${r.code === 'P' ? '延長' : '残業'} <b>${fmtH(c.ot)}</b></span>` + (c.wot ? `<span class="ot">週40h超 <b>${fmtH(c.wot)}</b></span>` : '')
       + `<span>日計 <b>${yen(b + o)}</b></span>`;
@@ -456,6 +456,10 @@ function recalc(){
   $('#sDays').textContent = days + '日';
   $('#sReg').textContent = fmtH(reg);
   $('#sOt').textContent = fmtH(ot + wot);
+  $('#sTot').textContent = yen(base + otp);
+  // 月の金額は、スプレッドシートと同じく「合計時間×時給」をそれぞれ四捨五入し、支給はその足し算
+  base = Math.round(reg / 60 * wage);
+  otp = Math.round(otMinR / 60 * wage * rate) + Math.round(otMin1 / 60 * wage);
   $('#sTot').textContent = yen(base + otp);
   S.sum = { days, regMin: reg, otMin: ot + wot, dayOtMin: ot, weekOtMin: wot, base, otPay: otp, cnt, prevWeek: pw };
   renderSum();
