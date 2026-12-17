@@ -162,6 +162,20 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <div id="days"></div>
   </div>
 
+  <div class="card" id="yuCard">
+    <h2>有給休暇</h2>
+    <p class="note" style="margin-top:0">有給を取った日は、日ごとの区分で「有給」を選んでください。有給の日は出勤日数・労働時間・週40時間には入りません。</p>
+    <div class="row2">
+      <div><label>有給1日の時間（時間）</label><input id="yuH" inputmode="decimal" placeholder="8"></div>
+      <div><label>前回までの残日数</label><input id="yuPrev" inputmode="decimal" placeholder="0"></div>
+    </div>
+    <div class="row2">
+      <div><label>今回の付与日数</label><input id="yuGrant" inputmode="decimal" placeholder="0"></div>
+      <div><label>残日数（自動）</label><input id="yuLeft" readonly style="background:#f3f5f3;font-weight:700"></div>
+    </div>
+    <p class="note" id="yuNote"></p>
+  </div>
+
   <div class="card" id="weekCard">
     <h2>週40時間の計算（研修生）</h2>
     <label>この期間の最初の週のうち、前の期間の分の時間（例 23 や 23:00）</label>
@@ -419,6 +433,7 @@ function prevWeekAuto(){
   d.forEach(r => { if (r.date >= ymd(mon) && r.date < ymd(s)) { const c = calcDay(r, cat); if (c) sum += c.reg; } });
   return sum;
 }
+function yuKey(){ return 'tc_yu_' + $('#name').value + '_' + period().start; }
 function prevWeekKey(){ return 'tc_pw_' + $('#name').value + '_' + period().start; }
 
 function recalc(){
@@ -439,11 +454,12 @@ function recalc(){
       : `前の期間の入力がこの端末にありません。初日（${DOW[s.getDay()]}曜）より前の同じ週（月曜から）の労働時間を入れてください。空欄なら0として計算します。`;
     applyWeekly(S.rows, cat, pw);
   }
-  let days = 0, reg = 0, ot = 0, wot = 0, base = 0, otp = 0, otMinR = 0, otMin1 = 0;
+  let yuDays = 0, days = 0, reg = 0, ot = 0, wot = 0, base = 0, otp = 0, otMinR = 0, otMin1 = 0;
   const cnt = { T:0, A:0, B:0, S:0, P:0 };
   S.rows.forEach((r, i) => {
     const c = r._c;
     const el = document.getElementById('res' + i);
+    if (r.code === '有') { yuDays++; if (el) el.innerHTML = '<span class="rd"><b>有給休暇</b></span>'; return; }
     if (!c) { if (el) el.innerHTML = r.code ? '<span>時刻を入力</span>' : '<span>休み</span>'; return; }
     const b = c.reg / 60 * wage, o = (c.ot + c.wot) / 60 * wage * (c.mult || rate);
     days++; reg += c.reg; ot += c.ot; wot += c.wot; base += b; otp += o; if (c.mult === 1) otMin1 += c.ot + c.wot; else otMinR += c.ot + c.wot; cnt[r.code]++;
@@ -461,7 +477,20 @@ function recalc(){
   base = Math.round(reg / 60 * wage);
   otp = Math.round(otMinR / 60 * wage * rate) + Math.round(otMin1 / 60 * wage);
   $('#sTot').textContent = yen(base + otp);
-  S.sum = { days, regMin: reg, otMin: ot + wot, dayOtMin: ot, weekOtMin: wot, base, otPay: otp, cnt, prevWeek: pw };
+  // 有給：時給×有給1日の時間×日数（四捨五入）。残日数＝前回までの残日数＋今回の付与日数−今回取得した日数
+  const yk = yuKey(), yv = LS.get(yk, {});
+  const yuH = parseFloat($('#yuH').value) || 8;
+  const prevRec = p ? LS.get(sumKey(p.name, periodOf(prevYM()).start), null) : null;
+  const yuPrev = $('#yuPrev').value !== '' ? parseFloat($('#yuPrev').value) || 0 : (prevRec && prevRec.yuLeft !== undefined ? prevRec.yuLeft : 0);
+  const yuGrant = parseFloat($('#yuGrant').value) || 0;
+  const yuLeft = +(yuPrev + yuGrant - yuDays).toFixed(1);
+  const yuPay = Math.round(wage * yuH * yuDays);
+  $('#yuLeft').value = yuLeft + ' 日';
+  $('#yuNote').textContent = `今回取得 ${yuDays}日 × ${yuH}時間 × 時給${wage.toLocaleString()}円 ＝ ${yuPay.toLocaleString()}円` +
+    ($('#yuPrev').value === '' && prevRec && prevRec.yuLeft !== undefined ? `（前回までの残日数は、前の期間の確定から自動で ${prevRec.yuLeft}日）` : '') +
+    (yuLeft < 0 ? '　※残日数がマイナスです' : '');
+  $('#sTot').textContent = yen(base + otp + yuPay);
+  S.sum = { yuDays, yuH, yuPay, yuPrev, yuGrant, yuLeft, days, regMin: reg, otMin: ot + wot, dayOtMin: ot, weekOtMin: wot, base, otPay: otp, cnt, prevWeek: pw };
   renderSum();
   saveDraft();
 }
@@ -478,7 +507,9 @@ function renderSum(){
     (s.weekOtMin ? tr('残業（週40時間を超えた分）', fmtH(s.weekOtMin)) : '') +
     tr('合計時間', fmtH(s.regMin + s.otMin) + `（${dec(s.regMin + s.otMin)}時間）`) +
     tr('基本（時給 ' + (p ? p.wage.toLocaleString() : 0) + '円）', yen(s.base)) +
-    tr('残業代', yen(s.otPay)) + tr('支給（時間の分）', yen(s.base + s.otPay), 'big');
+    tr('残業代', yen(s.otPay)) +
+    (s.yuDays || s.yuGrant ? tr(`有給（${s.yuDays}日・残り${s.yuLeft}日）`, yen(s.yuPay)) : '') +
+    tr('支給（時間と有給の分）', yen(s.base + s.otPay + s.yuPay), 'big');
   const done = p && LS.get(sumKey(p.name, period().start), null);
   $('#doneMark').innerHTML = done ? `<span class="done">確定済み ${esc(done.at)}</span>` : '';
 }
@@ -487,11 +518,12 @@ function sumRecord(){
   const now = new Date();
   return { name: p.name, cat: p.cat, wage: p.wage, start: pr.start, end: pr.end, days: s.days,
     regH: dec(s.regMin), otH: dec(s.otMin), dayOtH: dec(s.dayOtMin), weekOtH: dec(s.weekOtMin),
-    base: Math.round(s.base), otPay: Math.round(s.otPay), total: Math.round(s.base + s.otPay),
+    base: Math.round(s.base), otPay: Math.round(s.otPay), yuDays: s.yuDays, yuPay: s.yuPay, yuLeft: s.yuLeft,
+    total: Math.round(s.base + s.otPay + s.yuPay),
     at: (now.getMonth()+1) + '/' + now.getDate() + ' ' + now.getHours() + ':' + pad(now.getMinutes()) };
 }
-const HEAD = ['期間開始','氏名','区分','時給','出勤日数','定時内時間','残業時間','基本','残業代','合計'];
-const line = x => [x.start, x.name, x.cat, x.wage, x.days, x.regH, x.otH, x.base, x.otPay, x.total].join('\t');
+const HEAD = ['期間開始','氏名','区分','時給','出勤日数','定時内時間','残業時間','基本','残業代','有給日数','有給支給額','有給残日数','合計'];
+const line = x => [x.start, x.name, x.cat, x.wage, x.days, x.regH, x.otH, x.base, x.otPay, x.yuDays || 0, x.yuPay || 0, x.yuLeft === undefined ? '' : x.yuLeft, x.total].join('\t');
 async function copyText(t, okMsg){
   try { await navigator.clipboard.writeText(t); msg('#msgIn', 'ok', okMsg); return; } catch(_){}
   const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.top = '-1000px'; document.body.appendChild(ta);
@@ -500,7 +532,7 @@ async function copyText(t, okMsg){
 }
 $('#btnConfirm').onclick = () => {
   const p = person(); if (!p) return msg('#msgIn', 'err', '氏名を選んでください');
-  const bad = S.rows.filter(r => r.code && !r._c).length;
+  const bad = S.rows.filter(r => r.code && r.code !== '有' && !r._c).length;
   const fl = S.rows.filter(r => r._c && r.flag).length;
   if (bad && !confirm(`時刻が入っていない出勤日が ${bad}日あります。このまま確定しますか？`)) return;
   if (fl && !confirm(`「要確認」の日が ${fl}日あります。カードと見比べましたか？`)) return;
@@ -534,6 +566,10 @@ function loadDraft(){
   if (d) base.forEach(r => { const x = d.find(y => y.date === r.date); if (x) Object.assign(r, x); });
   S.rows = base;
   $('#prevWeek').value = LS.get(prevWeekKey(), '');
+  const yv = LS.get(yuKey(), {});
+  $('#yuH').value = LS.get('tc_yuh_' + $('#name').value, '');
+  $('#yuPrev').value = yv.prev !== undefined ? yv.prev : '';
+  $('#yuGrant').value = yv.grant !== undefined ? yv.grant : '';
 }
 
 function render(){
@@ -549,7 +585,7 @@ function render(){
     div.innerHTML = `
       <div class="d1">
         <div class="dt">${mm}/${dd}<small class="${dowCls}">${r.dow}</small></div>
-        <select data-k="code">${(cat === 'パート' ? ['','P'] : ['','T','A','B','S']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c||'休'}</option>`).join('')}</select>
+        <select data-k="code">${(cat === 'パート' ? ['','P','有'] : ['','T','A','B','S','有']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c === '有' ? '有給' : c||'休'}</option>`).join('')}</select>
         <input data-k="in" inputmode="numeric" placeholder="出勤" value="${esc(r.in)}" class="${r.inHand?'hand':''}">
         <input data-k="out" inputmode="numeric" placeholder="退勤" value="${esc(r.out)}" class="${r.outHand?'hand':''}">
         <input data-k="brk" class="brk" inputmode="decimal" placeholder="自動" value="${esc(r.brk)}">
@@ -588,6 +624,8 @@ function applyDays(list){   // [{m?, d, in, out, inHand, outHand, flag, note}]
     if (x.m) row = S.rows.find(r => { const [, mm, dd] = r.date.split('-').map(Number); return mm === x.m && dd === x.d; });
     else row = S.rows.find(r => +r.date.split('-')[2] === x.d);
     if (!row) return;
+    if (x.yu) { Object.assign(row, { code: '有', in: '', out: '', brk: '', flag: false, inHand: false, outHand: false }); n++; return; }
+    if (row.code === '有') row.code = '';
     const inM = parseT(x.in), outM = parseT(x.out);
     row.in = inM !== null ? fmtT(inM) : '';
     row.out = outM !== null ? fmtT(outM < 720 && inM !== null && outM <= inM ? outM + 720 : outM) : '';
@@ -623,8 +661,9 @@ function parsePaste(txt){
     }
     const times = rest.match(/\d{1,2}:\d{2}/g) || [];
     const bk = rest.match(/休憩\s*([\d.:]+)/);
-    if (!times.length && !/休|なし/.test(rest)) return;
-    out.push({ m, d, in: times[0] || '', out: times[1] || '', brk: bk ? bk[1] : undefined,
+    const yu = /有給|有休/.test(rest);
+    if (!times.length && !yu && !/休|なし/.test(rest)) return;
+    out.push({ m, d, yu, in: times[0] || '', out: times[1] || '', brk: bk ? bk[1] : undefined,
       inHand: /手書き/.test(rest) && !/退勤手書き/.test(rest),
       outHand: /退勤手書き/.test(rest),
       flag: /\?|？|要確認/.test(rest) });
@@ -634,6 +673,7 @@ function parsePaste(txt){
 function rowsToText(){
   return S.rows.filter(r => r.code || r.in || r.out).map(r => {
     const [, mm, dd] = r.date.split('-').map(Number);
+    if (r.code === '有') return `${mm}/${dd}(${r.dow}) 有給`;
     return `${mm}/${dd}(${r.dow}) ${r.in || '--:--'}-${r.out || '--:--'}` + (r.brk ? ` 休憩${r.brk}` : '') + (r.flag ? ' 要確認' : '') + (r.note ? ' ' + r.note.replace(/要確認/g,'') : '');
   }).join('\n');
 }
@@ -773,15 +813,17 @@ $('#bulk').onchange = () => {
   const v = $('#bulk').value; if (!v) return;
   const isP = (person() || {}).cat === 'パート';
   if (isP !== (v === 'P')) { $('#bulk').value = ''; return msg('#msgIn', 'err', isP ? 'パートさんの区分はPです' : 'Pはパートさん専用です'); }
-  S.rows.forEach(r => { if (r.code || r.in || r.out) r.code = v; });
+  S.rows.forEach(r => { if (r.code !== '有' && (r.code || r.in || r.out)) r.code = v; });
   render();
 };
+['#yuPrev','#yuGrant'].forEach(id => $(id).addEventListener('input', () => { LS.set(yuKey(), { prev: $('#yuPrev').value, grant: $('#yuGrant').value }); recalc(); }));
+$('#yuH').addEventListener('input', () => { LS.set('tc_yuh_' + $('#name').value, $('#yuH').value); recalc(); });
 $('#prevWeek').addEventListener('input', () => { LS.set(prevWeekKey(), $('#prevWeek').value); recalc(); });
 
 /* ---------- 保存（スプレッドシート） ---------- */
 $('#btnSave').onclick = async () => {
   const p = person(); if (!p) return msg('#msgIn', 'err', '氏名を選んでください');
-  const bad = S.rows.filter(r => r.code && !r._c);
+  const bad = S.rows.filter(r => r.code && r.code !== '有' && !r._c);
   if (bad.length && !confirm(`時刻が入っていない出勤日が ${bad.length}日あります。このまま保存しますか？`)) return;
   const flagged = S.rows.filter(r => r._c && r.flag).length;
   if (flagged && !confirm(`「要確認」の日が ${flagged}日あります。確認済みとして保存しますか？`)) return;
@@ -796,7 +838,8 @@ $('#btnSave').onclick = async () => {
   const s = S.sum;
   const summary = { days: s.days, T: s.cnt.T, A: s.cnt.A, B: s.cnt.B, S: s.cnt.S, P: s.cnt.P,
     regH: dec(s.regMin), otH: dec(s.otMin),
-    base: Math.round(s.base), otPay: Math.round(s.otPay), total: Math.round(s.base + s.otPay) };
+    base: Math.round(s.base), otPay: Math.round(s.otPay), total: Math.round(s.base + s.otPay),
+    yuDays: s.yuDays, yuPay: s.yuPay, yuLeft: s.yuLeft };
   const btn = $('#btnSave'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 保存中…';
   try {
     const j = await api('save', { name: p.name, cat: p.cat, wage: p.wage, rate, periodStart: pr.start, periodEnd: pr.end, rows, summary });
