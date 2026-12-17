@@ -367,11 +367,13 @@ function calcDay(r, cat){
   const regEnd = code === 'S' ? 780 : code === 'P' ? 960 : 1020;     // S 13:00 / P 16:00 / その他 17:00
   const ov = (a, b, lim) => Math.max(0, Math.min(lim, b) - Math.max(st, a));
   // 休憩（無給）
-  let autoBrk = 0;
-  if (code !== 'S') {
-    autoBrk += ov(720, 780, en);                                         // 昼 12:00-13:00
-    if (trainee && !r.special) autoBrk += ov(600, 630, en) + ov(900, 930, en);  // 研修生 午前・午後
-  }
+  // 前の版のデータ（午前・午後の休憩なし、昼休憩の取れた分）もそのまま使う
+  const sp = r.special === true || r.special === 1 || /^(true|TRUE|両方)$/.test(String(r.special || '')) ? 'both' : String(r.special || '');
+  const skAm = sp === 'both' || sp === '午前', skPm = sp === 'both' || sp === '午後';
+  const lunchMax = r.lunch === undefined || r.lunch === null || r.lunch === '' || !isFinite(+r.lunch) ? 60 : Math.min(60, Math.max(0, Math.round(+r.lunch)));
+  const brkTo = lim => code === 'S' ? 0 : Math.min(lunchMax, ov(720, 780, lim))      // 昼 12:00-13:00
+    + (trainee && !skAm ? ov(600, 630, lim) : 0) + (trainee && !skPm ? ov(900, 930, lim) : 0);  // 研修生 午前・午後
+  const autoBrk = brkTo(en);
   const hb = parseH(r.brk);
   const brk = hb === null ? autoBrk : hb;
   const work = Math.max(0, en - st - brk);
@@ -380,8 +382,7 @@ function calcDay(r, cat){
     reg = Math.min(work, 480); ot = work - reg;
   } else {                                      // その他：定時の終わりより後が残業
     const re = Math.min(en, regEnd);
-    let regBrk = 0;
-    if (code !== 'S') { regBrk += ov(720, 780, re); if (trainee && !r.special) regBrk += ov(600, 630, re) + ov(900, 930, re); }
+    let regBrk = brkTo(re);
     if (hb !== null) regBrk = Math.min(hb, Math.max(0, re - st));          // 手で入れた休憩は定時内から引く
     reg = Math.min(work, Math.max(0, re - st - regBrk));
     ot = code === 'S' ? 0 : Math.max(0, work - reg);
