@@ -224,7 +224,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <label>給与期間</label>
     <select id="r_ptype"><option value="16">16日〜翌月15日</option><option value="1">1日〜月末</option></select>
     <label>退勤の端数（出勤は逆向きになります）</label>
-    <select id="r_mode"><option value="切り捨て">切り捨て（退勤17:16→17:00、出勤7:38→8:00）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
+    <select id="r_mode"><option value="切り捨て">切り捨て（退勤17:14→17:00・17:30→17:00・17:45→17:30）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
     <div class="row2">
       <div><label>出勤：始業の何分前までに来れば間に合いか</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
       <div><label>退勤：17:00の後の片付けの分</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
