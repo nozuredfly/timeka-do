@@ -169,7 +169,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <h2>有給休暇</h2>
     <p class="note" style="margin-top:0">有給を取った日は、日ごとの区分で「有給」を選んでください。有給の日は出勤日数・労働時間・週40時間には入りません。</p>
     <div class="row2">
-      <div><label>有給1日の時間（時間）</label><input id="yuH" inputmode="decimal" placeholder="8"></div>
+      <div><label>有給1日の時間（研修生7・一般8）</label><input id="yuH" inputmode="decimal" placeholder="8"></div>
       <div><label>前回までの残日数</label><input id="yuPrev" inputmode="decimal" placeholder="0"></div>
     </div>
     <div class="row2">
@@ -437,6 +437,9 @@ function prevWeekAuto(){
   d.forEach(r => { if (r.date >= ymd(mon) && r.date < ymd(s)) { const c = calcDay(r, cat); if (c) sum += c.reg; } });
   return sum;
 }
+// 有給1日の時間（区分ごとの初期値）。研修生7・一般作業員8・パートは未定（入力してもらう）・外注は有給なし
+function yuDefault(cat){ return cat === '研修生' ? 7 : cat === '一般作業員' ? 8 : null; }
+const noYu = cat => /外注/.test(cat || '');
 function yuKey(){ return 'tc_yu_' + $('#name').value + '_' + period().start; }
 function prevWeekKey(){ return 'tc_pw_' + $('#name').value + '_' + period().start; }
 
@@ -483,20 +486,24 @@ function recalc(){
   $('#sTot').textContent = yen(base + otp);
   // 有給：時給×有給1日の時間×日数（四捨五入）。残日数＝前回までの残日数＋今回の付与日数−今回取得した日数
   const yk = yuKey(), yv = LS.get(yk, {});
-  const yuH = parseFloat($('#yuH').value) || 8;
+  const yuDef = yuDefault(cat), yuIn = parseFloat($('#yuH').value);
+  const yuH = noYu(cat) ? 0 : (yuIn > 0 ? yuIn : (yuDef || 0));
+  $('#yuH').placeholder = yuDef ? String(yuDef) : '要入力';
+  $('#yuCard').classList.toggle('hide', noYu(cat));
+  $('#sYuBox').classList.toggle('hide', noYu(cat));
   const prevRec = p ? LS.get(sumKey(p.name, periodOf(prevYM()).start), null) : null;
   const yuPrev = $('#yuPrev').value !== '' ? parseFloat($('#yuPrev').value) || 0 : (prevRec && prevRec.yuLeft !== undefined ? prevRec.yuLeft : 0);
   const yuGrant = parseFloat($('#yuGrant').value) || 0;
   const yuLeft = +(yuPrev + yuGrant - yuDays).toFixed(1);
   const yuPay = Math.round(wage * yuH * yuDays);
   $('#yuLeft').value = yuLeft + ' 日';
-  $('#yuNote').textContent = `今回取得 ${yuDays}日 × ${yuH}時間 × 時給${wage.toLocaleString()}円 ＝ ${yuPay.toLocaleString()}円` +
+  $('#yuNote').textContent = (!yuH && !noYu(cat) ? '「有給1日の時間」を入れてください（' + (cat || '') + 'の時間はまだ決まっていません）。' : '') + `今回取得 ${yuDays}日 × ${yuH}時間 × 時給${wage.toLocaleString()}円 ＝ ${yuPay.toLocaleString()}円` +
     ($('#yuPrev').value === '' && prevRec && prevRec.yuLeft !== undefined ? `（前回までの残日数は、前の期間の確定から自動で ${prevRec.yuLeft}日）` : '') +
     (yuLeft < 0 ? '　※残日数がマイナスです' : '');
   $('#sTot').textContent = yen(base + otp + yuPay);
   const neg = yuLeft < 0;
   $('#sYu').textContent = yuLeft + '日'; $('#sYu').style.color = neg ? 'var(--err)' : 'var(--blue)';
-  $('#yuInline').innerHTML = `有給の残り <b style="color:${neg ? 'var(--err)' : 'var(--blue)'}">${yuLeft}日</b>（今回使う ${yuDays}日）。休みの日の区分で「有給」を選ぶと、残りが1日ずつ減ります。` +
+  $('#yuInline').innerHTML = noYu(cat) ? '' : `有給の残り <b style="color:${neg ? 'var(--err)' : 'var(--blue)'}">${yuLeft}日</b>（今回使う ${yuDays}日）。休みの日の区分で「有休」を選ぶと、残りが1日ずつ減ります。` +
     (neg ? '<br><b style="color:var(--err)">⚠ 有給の残りが足りません。「前回までの残日数」と「今回の付与日数」を確かめてください。</b>' : '');
   S.sum = { yuDays, yuH, yuPay, yuPrev, yuGrant, yuLeft, days, regMin: reg, otMin: ot + wot, dayOtMin: ot, weekOtMin: wot, base, otPay: otp, cnt, prevWeek: pw };
   renderSum();
@@ -593,7 +600,7 @@ function render(){
     div.innerHTML = `
       <div class="d1">
         <div class="dt">${mm}/${dd}<small class="${dowCls}">${r.dow}</small></div>
-        <select data-k="code">${(cat === 'パート' ? ['','P','有'] : ['','T','A','B','S','有']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c === '有' ? '有休' : c||'休'}</option>`).join('')}</select>
+        <select data-k="code">${(cat === 'パート' ? ['','P','有'] : noYu(cat) ? ['','T','A','B','S'] : ['','T','A','B','S','有']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c === '有' ? '有休' : c||'休'}</option>`).join('')}</select>
         <input data-k="in" inputmode="numeric" placeholder="出勤" value="${esc(r.in)}" class="${r.inHand?'hand':''}">
         <input data-k="out" inputmode="numeric" placeholder="退勤" value="${esc(r.out)}" class="${r.outHand?'hand':''}">
         <input data-k="brk" class="brk" inputmode="decimal" placeholder="自動" value="${esc(r.brk)}">
