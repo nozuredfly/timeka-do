@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>タイムカード計算</title>
+<meta name="theme-color" content="#2e7d32">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="タイムカード">
+<link rel="icon" id="favicon">
+<link rel="apple-touch-icon" id="touchicon">
+<link rel="manifest" id="manifest">
+<style>
+:root{
+  --bg:#f4f7f2;--card:#fff;--ink:#1d2a1f;--sub:#5f6f62;--line:#dfe6dc;
+  --pri:#2e7d32;--pri2:#e8f3e8;--warn:#b26a00;--warnbg:#fff4dc;--err:#c62828;--errbg:#fdecec;
+  --hol:#eef1ee;--blue:#1565c0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Meiryo",sans-serif;
+  font-size:15px;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 0}
+header h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.02em}
+.tabs{display:flex;gap:4px;margin-top:8px}
+.tabs button{flex:1;border:0;background:transparent;color:#cfe8d0;padding:9px 0 11px;font-size:14px;font-weight:600;border-bottom:3px solid transparent}
+.tabs button.on{color:#fff;border-bottom-color:#fff}
+main{padding:12px 12px 150px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px}
+label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:140px;font-size:14px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:12px 14px;font:inherit;font-weight:700;background:var(--pri);color:#fff;width:100%}
+.btn.sub{background:var(--pri2);color:var(--pri)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.who{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;padding:4px 9px;border-radius:999px;background:var(--pri2);color:var(--pri);font-weight:700}
+.chip.gray{background:#eef0ee;color:var(--sub)}
+.note{font-size:12px;color:var(--sub);line-height:1.6;margin:8px 0 0}
+.msg{font-size:13px;padding:10px 12px;border-radius:8px;margin-top:10px;display:none;line-height:1.5}
+.msg.ok{display:block;background:var(--pri2);color:var(--pri)}
+.msg.err{display:block;background:var(--errbg);color:var(--err)}
+.msg.info{display:block;background:#eef4fb;color:var(--blue)}
+
+/* 日別 */
+.daytools{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.daytools select{width:auto;flex:1;padding:8px;font-size:14px}
+.daytools span{font-size:12px;color:var(--sub);white-space:nowrap}
+.day{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;background:#fff}
+.day.hol{background:var(--hol)}
+.day.flag{border-color:#f0c36d;background:var(--warnbg)}
+.d1{display:grid;grid-template-columns:52px 58px 1fr 1fr 64px;gap:6px;align-items:center}
+.dt{font-weight:700;font-size:14px;line-height:1.1}
+.dt small{display:block;font-weight:400;color:var(--sub);font-size:11px}
+.dt .sun{color:var(--err)}.dt .sat{color:var(--blue)}
+.d1 select,.d1 input{padding:8px 4px;font-size:16px;text-align:center}
+.d1 input.hand{border-color:#e0a030;background:#fffaf0}
+.d1 input.brk{font-size:14px}
+.d2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--sub)}
+.d2 b{color:var(--ink);font-variant-numeric:tabular-nums}
+.d2 .rd b{color:var(--blue)}
+.d2 .ot b{color:var(--warn)}
+.d2 .sp{display:flex;align-items:center;gap:4px;margin:0;font-size:12px}
+.d2 .sp input{width:18px;height:18px;padding:0}
+.d2 .nt{flex:1 1 100%}
+.d2 .nt input{padding:6px 8px;font-size:14px}
+.badge{font-size:11px;padding:2px 6px;border-radius:6px;background:#ffe2a8;color:#7a4b00;font-weight:700}
+.colhead{display:grid;grid-template-columns:52px 58px 1fr 1fr 64px;gap:6px;font-size:11px;color:var(--sub);text-align:center;margin-bottom:4px}
+
+/* 確定 */
+table.sum{width:100%;border-collapse:collapse;font-size:14px}
+table.sum td{padding:7px 4px;border-bottom:1px solid var(--line)}
+table.sum td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+table.sum tr.big td{font-size:17px;color:var(--pri)}
+.done{display:inline-block;background:var(--pri);color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;margin-left:6px}
+
+/* 合計バー */
+.sumbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);
+  padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+.sumin{max-width:760px;margin:0 auto}
+.sums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin-bottom:8px}
+.sums div{font-size:11px;color:var(--sub)}
+.sums b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.sums .tot b{color:var(--pri)}
+.hide{display:none!important}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--sub);margin-top:8px}
+.list{font-size:13px}
+.list div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>タイムカード計算</h1>
+  <div class="tabs">
+    <button data-tab="calc" class="on">計算</button>
+    <button data-tab="list">保存済み</button>
+    <button data-tab="set">設定</button>
+  </div>
+</header>
+
+<main>
+<!-- 計算 -->
+<section id="tab-calc">
+  <div class="card">
+    <h2>1. 誰の・いつの分</h2>
+    <label>氏名</label>
+    <select id="name"><option value="">（設定で接続してください）</option></select>
+    <div class="who" id="who"></div>
+    <label id="monthLabel">給与期間</label>
+    <input type="month" id="month">
+    <p class="note" id="periodText"></p>
+  </div>
+
+  <div class="card">
+    <h2>2. タイムカードを読み込む</h2>
+    <div class="btns">
+      <button class="btn" id="btnPhoto">📷 写真・PDF</button>
+      <button class="btn sub" id="btnPaste">✍️ 文字で確認・入力</button>
+    </div>
+    <input type="file" id="file" accept="image/*,application/pdf" multiple class="hide">
+    <div id="pasteBox" class="hide">
+      <label>読み取った打刻（1行に1日）。まちがいはここで直して「反映する」。例）12/1 07:38-17:16　または　1 07:38 17:16</label>
+      <textarea id="pasteText" placeholder="12/1 07:38-17:16&#10;12/2 07:42-17:30"></textarea>
+      <div class="btns">
+        <button class="btn" id="btnParse">反映する</button>
+        <button class="btn ghost" id="btnToText">今の内容を文字にする</button>
+      </div>
+      <button class="btn ghost" id="btnPasteClear" style="margin-top:8px">文字を消す</button>
+    </div>
+    <div class="btns">
+      <button class="btn ghost" id="btnLoad">保存済みを開く</button>
+      <button class="btn ghost" id="btnClear">クリア</button>
+    </div>
+    <div class="msg" id="msgIn"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. 日ごとの確認</h2>
+    <div class="daytools">
+      <span>出勤日をまとめて</span>
+      <select id="bulk">
+        <option value="">区分を選ぶ…</option>
+        <option value="T">T 通常</option><option value="A">A 特A（田植え）</option>
+        <option value="B">B 特B（稲刈り）</option><option value="S">S 特S（サマータイム）</option><option value="P">P パート</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span>T 通常</span><span>A 特A</span><span>B 特B</span><span>S 特S</span><span>P パート</span>
+      <span><span class="badge">手書き</span> <span class="badge">要確認</span> は黄色の行</span>
+    </div>
+    <p class="note">青い字の「計算」が30分単位にそろえた時刻です（タイムカードに手で書いていた数字の代わり）。休憩は自動で入ります。ちがう日は右の休憩の欄に「1.5」や「2」と入れてください。</p>
+    <div class="colhead" style="margin-top:10px"><span>日</span><span>区分</span><span>出勤</span><span>退勤</span><span>休憩</span></div>
+    <div id="days"></div>
+  </div>
+
+  <div class="card" id="weekCard">
+    <h2>週40時間の計算（研修生）</h2>
+    <label>この期間の最初の週のうち、前の期間の分の時間（例 23 や 23:00）</label>
+    <input id="prevWeek" inputmode="decimal" placeholder="自動">
+    <p class="note" id="prevWeekNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>4. この月の時間を確定 <span id="doneMark"></span></h2>
+    <table class="sum" id="sumTable"></table>
+    <div class="btns">
+      <button class="btn" id="btnConfirm">✅ 確定する</button>
+      <button class="btn sub" id="btnCopyOne">📋 この人をコピー</button>
+    </div>
+    <button class="btn ghost" id="btnCopyAll" style="margin-top:8px">📋 確定した全員をコピー（給与計算アプリの「まとめて計算」に貼る用）</button>
+    <p class="note">「確定する」はこの端末の中に記録するだけです。コピーした表は、給与計算アプリの「まとめて計算 → タイムカードから取り込む」にそのまま貼れます（時間は 7.5＝7時間30分 の形）。</p>
+  </div>
+</section>
+
+<!-- 保存済み -->
+<section id="tab-list" class="hide">
+  <div class="card">
+    <h2>保存済みの月次集計</h2>
+    <button class="btn sub" id="btnList">一覧を更新</button>
+    <div class="list" id="list" style="margin-top:10px"></div>
+    <p class="note">集計はスプレッドシートの「月次集計」シート、日ごとの内容は「勤怠明細」シートにあります。Excelが必要なときは、スプレッドシートの「ファイル → ダウンロード → Microsoft Excel」で出せます。</p>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section id="tab-set" class="hide">
+  <div class="card">
+    <h2>接続</h2>
+    <label>GASのウェブアプリURL</label>
+    <input id="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+    <label>合言葉（APP_KEY）</label>
+    <input id="key" type="password" autocomplete="off">
+    <button class="btn" id="btnConnect" style="margin-top:12px">保存して接続テスト</button>
+    <div class="msg" id="msgSet"></div>
+  </div>
+  <div class="card">
+    <h2>30分単位のそろえ方</h2>
+    <label>給与期間</label>
+    <select id="r_ptype"><option value="16">16日〜翌月15日</option><option value="1">1日〜月末</option></select>
+    <label>退勤の端数（出勤は逆向きになります）</label>
+    <select id="r_mode"><option value="切り捨て">切り捨て（退勤17:16→17:00、出勤7:38→8:00）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
+    <div class="row2">
+      <div><label>出勤：始業の何分前までに来れば間に合いか</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
+      <div><label>退勤：片付けの分（数えない分）</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
+    </div>
+    <label class="sp" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="r_weekly" style="width:20px;height:20px">研修生は「1日8時間・週40時間（月〜日）」を超えた分を残業にする</label>
+    <button class="btn" id="btnRule" style="margin-top:10px">保存</button>
+    <p class="note" id="ruleText"></p>
+  </div>
+  <div class="card">
+    <h2>計算ルール</h2>
+    <p class="note">
+      すべての時刻を30分単位（:00 と :30）にそろえてから計算します。<br>
+      出勤：打刻に「始業前の分」（初期15分）を足して、次の :00/:30 に切り上げ。7:38→8:00、7:50→8:30。<br>
+      退勤：打刻から「片付けの分」（初期15分）を引いて、:00/:30 に切り捨て。17:16→17:00、17:46→17:30、16:52→16:30。<br>
+      T：8:00〜17:00。8:00前の打刻は8:00から。17:00より後は残業（30分単位）。<br>
+      A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
+      P（パート）：9:00〜16:00。昼1時間は無給。16:00以降は延長（割増なし）。<br>
+      休憩（無給）：昼12:00〜13:00。研修生はさらに10:00〜10:30・15:00〜15:30（取れなかった日は「特例」にチェック）。<br>
+      研修生：1日8時間を超えた分と、週（月〜日）40時間を超えた分が残業（割増）。<br>
+      割増率はスプレッドシートの「設定」シート。
+    </p>
+    <p class="note" id="cfgText"></p>
+  </div>
+</section>
+</main>
+
+<div class="sumbar" id="sumbar">
+  <div class="sumin">
+    <div class="sums">
+      <div>出勤<b id="sDays">0日</b></div>
+      <div>労働<b id="sReg">0:00</b></div>
+      <div>残業<b id="sOt">0:00</b></div>
+      <div class="tot">支給<b id="sTot">0円</b></div>
+    </div>
+    <button class="btn" id="btnSave">スプレッドシートに保存</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- アイコン・マニフェスト（1ファイルで完結） ---------- */
+(function icons(){
+  const c = document.createElement('canvas'); c.width = c.height = 180;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2e7d32'; g.fillRect(0,0,180,180);
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect ? g.roundRect(38,30,104,124,12) : g.rect(38,30,104,124); g.fill();
+  g.fillStyle = '#2e7d32';
+  for (let i=0;i<5;i++) g.fillRect(52, 50 + i*20, 76, 6);
+  g.fillStyle = '#f9a825'; g.beginPath(); g.arc(132,132,26,0,Math.PI*2); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(132,118); g.lineTo(132,132); g.lineTo(142,138); g.stroke();
+  const png = c.toDataURL('image/png');
+  $('#favicon').href = png; $('#touchicon').href = png;
+  const mf = { name:'タイムカード計算', short_name:'タイムカード', start_url: location.href.split('#')[0],
+    display:'standalone', background_color:'#f4f7f2', theme_color:'#2e7d32',
+    icons:[{ src: png, sizes:'180x180', type:'image/png' }] };
+  $('#manifest').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(mf));
+})();
+
+/* ---------- 状態 ---------- */
+const S = {
+  url: LS.get('tc_url',''), key: LS.get('tc_key',''),
+  wages: LS.get('tc_wages', []), cfg: LS.get('tc_cfg', { rate:1.25, round:'切り捨て' }),
+  rule: Object.assign({ ptype:'16', mode:'', bufIn:15, bufOut:15, weekly:true }, LS.get('tc_rule', {})),
+  rows: []    // {date, dow, code, in, out, brk, special, note, inHand, outHand, flag}
+};
+const mode = () => S.rule.mode || (S.cfg.round === '切り上げ' ? '切り上げ' : '切り捨て');
+
+/* ---------- タブ ---------- */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['calc','list','set'].forEach(t => $('#tab-'+t).classList.toggle('hide', t !== b.dataset.tab));
+  $('#sumbar').classList.toggle('hide', b.dataset.tab !== 'calc');
+  if (b.dataset.tab === 'list') loadList();
+});
+
+/* ---------- 時刻ユーティリティ ---------- */
+const z2h = s => String(s).replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
+function parseT(s){
+  if (s === null || s === undefined) return null;
+  s = z2h(String(s).trim().replace(/[：．.]/g, ':'));
+  if (!s) return null;
+  let h, m;
+  if (/^\d{1,2}:\d{1,2}$/.test(s)) { [h, m] = s.split(':').map(Number); }
+  else if (/^\d{3,4}$/.test(s)) { h = Math.floor(+s / 100); m = +s % 100; }
+  else return null;
+  if (h > 29 || m > 59) return null;
+  return h * 60 + m;
+}
+function parseH(s){   // 休憩・時間：「2」「1.5」「1:30」→ 分
+  s = z2h(String(s || '').trim().replace(/[：]/g, ':'));
+  if (!s) return null;
+  const m = s.match(/^(\d+):(\d{1,2})$/); if (m) return +m[1]*60 + +m[2];
+  const x = parseFloat(s); return isNaN(x) ? null : Math.round(x * 60);
+}
+const fmtT = m => m === null || m === undefined ? '' : Math.floor(m/60) + ':' + String(m%60).padStart(2,'0');
+const fmtH = m => Math.floor(m/60) + ':' + String(m%60).padStart(2,'0');
+const dec = m => +(m/60).toFixed(2);
+const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const DOW = ['日','月','火','水','木','金','土'];
+
+/* 30分単位にそろえる */
+const R30 = {
+  up: m => Math.ceil(m / 30) * 30,
+  down: m => Math.floor(m / 30) * 30,
+  near: m => Math.floor((m + 15) / 30) * 30
+};
+function roundIn(m){  // 出勤：始業前の分を足して、会社側に寄せる向き＝切り上げ
+  const x = m + (+S.rule.bufIn || 0), md = mode();
+  return md === '切り上げ' ? R30.down(x) : md === '四捨五入' ? R30.near(x) : R30.up(x);
+}
+function roundOut(m){ // 退勤：片付けの分を引いて、切り捨て
+  const x = m - (+S.rule.bufOut || 0), md = mode();
+  return md === '切り上げ' ? R30.up(x) : md === '四捨五入' ? R30.near(x) : R30.down(x);
+}
+
+/* ---------- 期間 ---------- */
+function defaultMonth(){
+  const t = new Date();
+  const back = S.rule.ptype === '1' ? (t.getDate() > 15 ? 0 : 1) : (t.getDate() > 15 ? 1 : 2);
+  const d = new Date(t.getFullYear(), t.getMonth() - back, 1);
+  return d.getFullYear() + '-' + pad(d.getMonth()+1);
+}
+function periodOf(ym){
+  const [y, m] = ym.split('-').map(Number);
+  const s = S.rule.ptype === '1' ? new Date(y, m-1, 1) : new Date(y, m-1, 16);
+  const e = S.rule.ptype === '1' ? new Date(y, m, 0) : new Date(y, m, 15);
+  return { start: ymd(s), end: ymd(e), s, e };
+}
+function period(){ return periodOf($('#month').value || defaultMonth()); }
+function prevYM(){ const [y, m] = ($('#month').value || defaultMonth()).split('-').map(Number); const d = new Date(y, m-2, 1); return d.getFullYear() + '-' + pad(d.getMonth()+1); }
+
+/* ---------- 計算 ---------- */
+function person(){ return S.wages.find(w => w.name === $('#name').value) || null; }
+function defCode(){ const p = person(); return p && p.cat === 'パート' ? 'P' : ($('#bulk').value || 'T'); }
+
+function calcDay(r, cat){
+  const code = r.code, inM = parseT(r.in), outM = parseT(r.out);
+  if (!code || inM === null || outM === null) return null;
+  const ri = roundIn(inM), ro = roundOut(outM);
+  let st;
+  if (code === 'T') st = Math.max(480, ri);
+  else if (code === 'A' || code === 'B' || code === 'S') st = ri <= 450 ? Math.max(300, ri) : Math.max(480, ri);
+  else if (code === 'P') st = Math.max(540, ri);
+  else return null;
+  const en = Math.max(st, ro);
+  const trainee = cat === '研修生' && code !== 'P';
+  const regEnd = code === 'S' ? 780 : code === 'P' ? 960 : 1020;     // S 13:00 / P 16:00 / その他 17:00
+  const ov = (a, b, lim) => Math.max(0, Math.min(lim, b) - Math.max(st, a));
+  // 休憩（無給）
+  let autoBrk = 0;
+  if (code !== 'S') {
+    autoBrk += ov(720, 780, en);                                         // 昼 12:00-13:00
+    if (trainee && !r.special) autoBrk += ov(600, 630, en) + ov(900, 930, en);  // 研修生 午前・午後
+  }
+  const hb = parseH(r.brk);
+  const brk = hb === null ? autoBrk : hb;
+  const work = Math.max(0, en - st - brk);
+  let reg, ot;
+  if (trainee && S.rule.weekly) {               // 研修生：1日8時間を超えた分が残業
+    reg = Math.min(work, 480); ot = work - reg;
+  } else {                                      // その他：定時の終わりより後が残業
+    const re = Math.min(en, regEnd);
+    let regBrk = 0;
+    if (code !== 'S') { regBrk += ov(720, 780, re); if (trainee && !r.special) regBrk += ov(600, 630, re) + ov(900, 930, re); }
+    if (hb !== null) regBrk = Math.min(hb, Math.max(0, re - st));          // 手で入れた休憩は定時内から引く
+    reg = Math.min(work, Math.max(0, re - st - regBrk));
+    ot = code === 'S' ? 0 : Math.max(0, work - reg);
+  }
+  return { st, en, brk, work, reg, ot, wot: 0, mult: code === 'P' ? 1 : null };
+}
+
+/* 研修生の週40時間（月〜日）。prevMin＝最初の週の、前の期間の分 */
+function applyWeekly(rows, cat, prevMin){
+  if (cat !== '研修生' || !S.rule.weekly) return;
+  let wk = null, acc = 0, first = true;
+  rows.forEach(r => {
+    const d = new Date(r.date + 'T00:00:00');
+    const mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const k = ymd(mon);
+    if (k !== wk) { wk = k; acc = first ? (prevMin || 0) : 0; first = false; }
+    const c = r._c; if (!c || r.code === 'P') return;
+    const room = Math.max(0, 2400 - acc);
+    const over = Math.max(0, c.reg - room);
+    c.reg -= over; c.wot = over; acc += c.reg;
+  });
+}
+
+function prevWeekAuto(){
+  const { s } = period();
+  if (s.getDay() === 1) return 0;
+  const mon = new Date(s); mon.setDate(s.getDate() - ((s.getDay() + 6) % 7));
+  const d = LS.get('tc_draft_' + $('#name').value + '_' + periodOf(prevYM()).start, null);
+  if (!d) return null;
+  const cat = (person() || {}).cat;
+  let sum = 0;
+  d.forEach(r => { if (r.date >= ymd(mon) && r.date < ymd(s)) { const c = calcDay(r, cat); if (c) sum += c.reg; } });
+  return sum;
+}
+function prevWeekKey(){ return 'tc_pw_' + $('#name').value + '_' + period().start; }
+
+function recalc(){
+  const p = person(), cat = p ? p.cat : '一般作業員', wage = p ? p.wage : 0, rate = S.cfg.rate;
+  S.rows.forEach(r => { r._c = calcDay(r, cat); });
+  // 週40時間
+  const isTr = cat === '研修生' && S.rule.weekly;
+  $('#weekCard').classList.toggle('hide', !isTr);
+  let pw = 0;
+  if (isTr) {
+    const manual = parseH($('#prevWeek').value);
+    const auto = prevWeekAuto();
+    pw = manual !== null ? manual : (auto || 0);
+    const s = period().s;
+    $('#prevWeekNote').textContent = s.getDay() === 1 ? '期間の初日が月曜なので、前の期間の分はありません。'
+      : manual !== null ? `入力した ${fmtH(manual)} を使っています。`
+      : auto !== null ? `前の期間の入力から自動で ${fmtH(auto)} を使っています。`
+      : `前の期間の入力がこの端末にありません。初日（${DOW[s.getDay()]}曜）より前の同じ週（月曜から）の労働時間を入れてください。空欄なら0として計算します。`;
+    applyWeekly(S.rows, cat, pw);
+  }
+  let days = 0, reg = 0, ot = 0, wot = 0, base = 0, otp = 0;
+  const cnt = { T:0, A:0, B:0, S:0, P:0 };
+  S.rows.forEach((r, i) => {
+    const c = r._c;
+    const el = document.getElementById('res' + i);
+    if (!c) { if (el) el.innerHTML = r.code ? '<span>時刻を入力</span>' : '<span>休み</span>'; return; }
+    const b = c.reg / 60 * wage, o = (c.ot + c.wot) / 60 * wage * (c.mult || rate);
+    days++; reg += c.reg; ot += c.ot; wot += c.wot; base += b; otp += o; cnt[r.code]++;
+    if (el) el.innerHTML = `<span class="rd">計算 <b>${fmtT(c.st)}〜${fmtT(c.en)}</b></span><span>休憩 <b>${fmtH(c.brk)}</b></span><span>労働 <b>${fmtH(c.reg)}</b></span>`
+      + `<span class="ot">${r.code === 'P' ? '延長' : '残業'} <b>${fmtH(c.ot)}</b></span>` + (c.wot ? `<span class="ot">週40h超 <b>${fmtH(c.wot)}</b></span>` : '')
+      + `<span>日計 <b>${yen(b + o)}</b></span>`;
+    const bi = document.querySelector(`[data-i="${i}"] input[data-k=brk]`);
+    if (bi && !r.brk) bi.placeholder = fmtH(c.brk).replace(':00','').replace(':30','.5');
+  });
+  $('#sDays').textContent = days + '日';
+  $('#sReg').textContent = fmtH(reg);
+  $('#sOt').textContent = fmtH(ot + wot);
+  $('#sTot').textContent = yen(base + otp);
+  S.sum = { days, regMin: reg, otMin: ot + wot, dayOtMin: ot, weekOtMin: wot, base, otPay: otp, cnt, prevWeek: pw };
+  renderSum();
+  saveDraft();
+}
+
+/* ---------- 確定・コピー ---------- */
+function sumKey(name, start){ return 'tc_sum_' + start + '_' + name; }
+function renderSum(){
+  const s = S.sum, p = person();
+  const tr = (a, b, c='') => `<tr class="${c}"><td>${a}</td><td class="n">${b}</td></tr>`;
+  $('#sumTable').innerHTML =
+    tr('出勤日数', s.days + ' 日') +
+    tr('労働時間（定時内）', fmtH(s.regMin) + `（${dec(s.regMin)}時間）`) +
+    tr('残業（1日の分）', fmtH(s.dayOtMin)) +
+    (s.weekOtMin ? tr('残業（週40時間を超えた分）', fmtH(s.weekOtMin)) : '') +
+    tr('合計時間', fmtH(s.regMin + s.otMin) + `（${dec(s.regMin + s.otMin)}時間）`) +
+    tr('基本（時給 ' + (p ? p.wage.toLocaleString() : 0) + '円）', yen(s.base)) +
+    tr('残業代', yen(s.otPay)) + tr('支給（時間の分）', yen(s.base + s.otPay), 'big');
+  const done = p && LS.get(sumKey(p.name, period().start), null);
+  $('#doneMark').innerHTML = done ? `<span class="done">確定済み ${esc(done.at)}</span>` : '';
+}
+function sumRecord(){
+  const p = person(), s = S.sum, pr = period();
+  const now = new Date();
+  return { name: p.name, cat: p.cat, wage: p.wage, start: pr.start, end: pr.end, days: s.days,
+    regH: dec(s.regMin), otH: dec(s.otMin), dayOtH: dec(s.dayOtMin), weekOtH: dec(s.weekOtMin),
+    base: Math.round(s.base), otPay: Math.round(s.otPay), total: Math.round(s.base + s.otPay),
+    at: (now.getMonth()+1) + '/' + now.getDate() + ' ' + now.getHours() + ':' + pad(now.getMinutes()) };
+}
+const HEAD = ['期間開始','氏名','区分','時給','出勤日数','定時内時間','残業時間','基本','残業代','合計'];
+const line = x => [x.start, x.name, x.cat, x.wage, x.days, x.regH, x.otH, x.base, x.otPay, x.total].join('\t');
+async function copyText(t, okMsg){
+  try { await navigator.clipboard.writeText(t); msg('#msgIn', 'ok', okMsg); return; } catch(_){}
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.top = '-1000px'; document.body.appendChild(ta);
+  ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(_){} ta.remove();
+  msg('#msgIn', ok ? 'ok' : 'err', ok ? okMsg : 'コピーできませんでした');
+}
+$('#btnConfirm').onclick = () => {
+  const p = person(); if (!p) return msg('#msgIn', 'err', '氏名を選んでください');
+  const bad = S.rows.filter(r => r.code && !r._c).length;
+  const fl = S.rows.filter(r => r._c && r.flag).length;
+  if (bad && !confirm(`時刻が入っていない出勤日が ${bad}日あります。このまま確定しますか？`)) return;
+  if (fl && !confirm(`「要確認」の日が ${fl}日あります。カードと見比べましたか？`)) return;
+  LS.set(sumKey(p.name, period().start), sumRecord());
+  renderSum();
+  msg('#msgIn', 'ok', `${p.name} さんの ${period().start.slice(0,7)}期を確定しました（${S.sum.days}日・${fmtH(S.sum.regMin)}）`);
+};
+$('#btnCopyOne').onclick = () => {
+  if (!person()) return msg('#msgIn', 'err', '氏名を選んでください');
+  copyText(HEAD.join('\t') + '\n' + line(sumRecord()), 'コピーしました。給与計算アプリの「まとめて計算」に貼れます');
+};
+$('#btnCopyAll').onclick = () => {
+  const st = period().start, out = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('tc_sum_' + st + '_')) out.push(LS.get(k)); }
+  if (!out.length) return msg('#msgIn', 'err', 'この期間に確定した人がまだいません');
+  out.sort((a, b) => S.wages.findIndex(w => w.name === a.name) - S.wages.findIndex(w => w.name === b.name));
+  copyText(HEAD.join('\t') + '\n' + out.map(line).join('\n'), `確定した ${out.length}人分をコピーしました`);
+};
+
+/* ---------- 日別の行 ---------- */
+function blankRows(){
+  const { s, e } = period(), out = [];
+  for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1))
+    out.push({ date: ymd(d), dow: DOW[d.getDay()], code:'', in:'', out:'', brk:'', special:false, note:'' });
+  return out;
+}
+function draftKey(){ return 'tc_draft_' + $('#name').value + '_' + period().start; }
+function saveDraft(){ if ($('#name').value) LS.set(draftKey(), S.rows.map(({_c, ...r}) => r)); }
+function loadDraft(){
+  const d = LS.get(draftKey(), null), base = blankRows();
+  if (d) base.forEach(r => { const x = d.find(y => y.date === r.date); if (x) Object.assign(r, x); });
+  S.rows = base;
+  $('#prevWeek').value = LS.get(prevWeekKey(), '');
+}
+
+function render(){
+  const cat = (person() || {}).cat;
+  const box = $('#days'); box.innerHTML = '';
+  S.rows.forEach((r, i) => {
+    const [, mm, dd] = r.date.split('-').map(Number);
+    const dowCls = r.dow === '日' ? 'sun' : r.dow === '土' ? 'sat' : '';
+    const flag = r.inHand || r.outHand || r.flag;
+    const div = document.createElement('div');
+    div.dataset.i = i;
+    div.className = 'day' + (!r.code ? ' hol' : '') + (flag ? ' flag' : '');
+    div.innerHTML = `
+      <div class="d1">
+        <div class="dt">${mm}/${dd}<small class="${dowCls}">${r.dow}</small></div>
+        <select data-k="code">${(cat === 'パート' ? ['','P'] : ['','T','A','B','S']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c||'休'}</option>`).join('')}</select>
+        <input data-k="in" inputmode="numeric" placeholder="出勤" value="${esc(r.in)}" class="${r.inHand?'hand':''}">
+        <input data-k="out" inputmode="numeric" placeholder="退勤" value="${esc(r.out)}" class="${r.outHand?'hand':''}">
+        <input data-k="brk" class="brk" inputmode="decimal" placeholder="自動" value="${esc(r.brk)}">
+      </div>
+      <div class="d2">
+        ${r.inHand ? '<span class="badge">出勤 手書き</span>' : ''}${r.outHand ? '<span class="badge">退勤 手書き</span>' : ''}${r.flag ? '<span class="badge">要確認</span>' : ''}
+        <span id="res${i}"></span>
+        ${cat === '研修生' ? `<label class="sp"><input type="checkbox" data-k="special" ${r.special?'checked':''}>休憩特例</label>` : ''}
+        <div class="nt"><input data-k="note" placeholder="備考" value="${esc(r.note)}"></div>
+      </div>`;
+    div.querySelectorAll('[data-k]').forEach(inp => {
+      const k = inp.dataset.k;
+      const ev = (inp.tagName === 'SELECT' || inp.type === 'checkbox') ? 'change' : 'input';
+      inp.addEventListener(ev, () => {
+        r[k] = inp.type === 'checkbox' ? inp.checked : inp.value;
+        if (k === 'code') div.classList.toggle('hol', !r.code);
+        if ((k === 'in' || k === 'out') && r.in && r.out && !r.code) {
+          r.code = defCode(); div.querySelector('[data-k=code]').value = r.code; div.classList.remove('hol');
+        }
+        recalc();
+      });
+      if (k === 'in' || k === 'out') inp.addEventListener('blur', () => {
+        const m = parseT(inp.value); if (m !== null) { inp.value = fmtT(m); r[k] = inp.value; recalc(); }
+      });
+    });
+    box.appendChild(div);
+  });
+  recalc();
+}
+
+/* ---------- 取り込み（写真の読み取り結果・文字） ---------- */
+function applyDays(list){   // [{m?, d, in, out, inHand, outHand, flag, note}]
+  let n = 0;
+  list.forEach(x => {
+    let row;
+    if (x.m) row = S.rows.find(r => { const [, mm, dd] = r.date.split('-').map(Number); return mm === x.m && dd === x.d; });
+    else row = S.rows.find(r => +r.date.split('-')[2] === x.d);
+    if (!row) return;
+    const inM = parseT(x.in), outM = parseT(x.out);
+    row.in = inM !== null ? fmtT(inM) : '';
+    row.out = outM !== null ? fmtT(outM < 720 && inM !== null && outM <= inM ? outM + 720 : outM) : '';
+    if (x.brk !== undefined && x.brk !== '') row.brk = x.brk;
+    if (!row.code && (row.in || row.out)) row.code = defCode();
+    row.inHand = !!x.inHand; row.outHand = !!x.outHand;
+    row.flag = !!x.flag || (row.code && (!row.in || !row.out));
+    const odd = [];
+    const iM = parseT(row.in), oM = parseT(row.out);
+    const late = row.code === 'P' ? 555 : 470;
+    if (iM !== null && (iM > late || iM < 270)) odd.push('出勤時刻');
+    if (oM !== null && (oM < 900 || oM > 1260)) odd.push('退勤時刻');
+    if (row.code && (iM === null || oM === null)) odd.push(iM === null ? '出勤の打刻なし' : '退勤の打刻なし');
+    if (odd.length) { row.flag = true; if (!x.note) x.note = odd.join('・') + 'がいつもと違う'; }
+    if (x.note) row.note = x.note;
+    n++;
+  });
+  render();
+  return n;
+}
+
+function parsePaste(txt){
+  const out = [];
+  txt.split(/\n/).forEach(line => {
+    const t = z2h(line).replace(/[：]/g, ':');
+    let m, d, rest;
+    const md = t.match(/(?<![\d\/])(\d{1,2})\s*[\/月]\s*(\d{1,2})(?![\d\/:])/);
+    if (md && +md[1] >= 1 && +md[1] <= 12 && +md[2] >= 1 && +md[2] <= 31) { m = +md[1]; d = +md[2]; rest = t.slice(md.index + md[0].length); }
+    else {
+      const dd = t.match(/^\s*(\d{1,2})\s*日?(?=[\s(（]|[月火水木金土日])/);     // 「1 07:38 17:16」形式
+      if (!dd || +dd[1] < 1 || +dd[1] > 31) return;
+      d = +dd[1]; rest = t.slice(dd[0].length);
+    }
+    const times = rest.match(/\d{1,2}:\d{2}/g) || [];
+    const bk = rest.match(/休憩\s*([\d.:]+)/);
+    if (!times.length && !/休|なし/.test(rest)) return;
+    out.push({ m, d, in: times[0] || '', out: times[1] || '', brk: bk ? bk[1] : undefined,
+      inHand: /手書き/.test(rest) && !/退勤手書き/.test(rest),
+      outHand: /退勤手書き/.test(rest),
+      flag: /\?|？|要確認/.test(rest) });
+  });
+  return out;
+}
+function rowsToText(){
+  return S.rows.filter(r => r.code || r.in || r.out).map(r => {
+    const [, mm, dd] = r.date.split('-').map(Number);
+    return `${mm}/${dd}(${r.dow}) ${r.in || '--:--'}-${r.out || '--:--'}` + (r.brk ? ` 休憩${r.brk}` : '') + (r.flag ? ' 要確認' : '') + (r.note ? ' ' + r.note.replace(/要確認/g,'') : '');
+  }).join('\n');
+}
+
+/* ---------- 通信 ---------- */
+async function api(action, payload = {}){
+  if (!S.url) throw new Error('設定タブでGASのURLを登録してください');
+  const res = await fetch(S.url, { method:'POST', body: JSON.stringify({ action, key: S.key, ...payload }) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || '通信エラー');
+  return j;
+}
+function msg(el, type, text){ const m = $(el); m.className = 'msg ' + type; m.innerHTML = text; }
+
+async function init(silent){
+  try {
+    const j = await api('init');
+    S.wages = j.wages; S.cfg = j.config;
+    LS.set('tc_wages', S.wages); LS.set('tc_cfg', S.cfg);
+    fillNames();
+    if (!silent) msg('#msgSet', 'ok', `接続OK：${S.wages.length}名 / 割増 ${S.cfg.rate} / 残業の丸め ${S.cfg.round}`);
+  } catch (e) {
+    if (!silent) msg('#msgSet', 'err', esc(e.message));
+  }
+  showRule();
+}
+function fillNames(){
+  const cur = $('#name').value || LS.get('tc_lastName', '');
+  $('#name').innerHTML = '<option value="">氏名を選ぶ</option>' +
+    S.wages.map(w => `<option ${w.name===cur?'selected':''}>${esc(w.name)}</option>`).join('');
+  onPersonChange();
+}
+function onPersonChange(){
+  const p = person();
+  $('#who').innerHTML = p ? `<span class="chip">${esc(p.cat)}</span><span class="chip gray">時給 ${p.wage.toLocaleString()}円</span>` : '';
+  LS.set('tc_lastName', $('#name').value);
+  loadDraft(); render();
+}
+
+/* ---------- ファイル → 読み取り ---------- */
+function fileToB64(file){
+  return new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ng; r.readAsDataURL(file); });
+}
+function shrink(file){
+  return new Promise((ok, ng) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 3000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.92).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ng(new Error('画像を開けませんでした')); };
+    img.src = url;
+  });
+}
+
+$('#btnPhoto').onclick = () => {
+  if (!$('#name').value) return msg('#msgIn', 'err', '先に氏名を選んでください');
+  $('#file').click();
+};
+$('#file').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const p = period();
+  let total = 0;
+  for (const [i, f] of files.entries()) {
+    msg('#msgIn', 'info', `<span class="spin"></span> 読み取り中… (${i+1}/${files.length}) ${esc(f.name)}<br>30秒ほどかかることがあります`);
+    try {
+      const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+      if (isPdf && f.size > 15e6) throw new Error('PDFが大きすぎます（15MBまで）');
+      const data = isPdf ? await fileToB64(f) : await shrink(f);
+      const j = await api('ocr', { name: $('#name').value, periodStart: p.start, periodEnd: p.end, mime: isPdf ? 'application/pdf' : 'image/jpeg', data });
+      const rows = (j.result.rows || []).map(x => ({ d: +x.day, in: x.in, out: x.out, inHand: x.inHand, outHand: x.outHand, flag: x.uncertain, note: x.note }));
+      total += applyDays(rows);
+      if (j.result.name && j.result.name.replace(/\s/g,'') && !$('#name').value.includes(j.result.name.replace(/\s/g,'').slice(0,2)))
+        msg('#msgIn', 'info', `カードの氏名は「${esc(j.result.name)}」と読めました。選んだ氏名と合っているか確認してください。`);
+    } catch (err) {
+      msg('#msgIn', 'err', esc(err.message)); return;
+    }
+  }
+  // 読み取り結果を文字で見せる（ここで直して「反映する」もできる）
+  $('#pasteBox').classList.remove('hide');
+  $('#pasteText').value = rowsToText();
+  msg('#msgIn', 'ok', `${total}日分を読み取りました。下の文字と黄色の行（手書き・要確認）をカードと見比べてください。`);
+};
+
+$('#btnPaste').onclick = () => {
+  const box = $('#pasteBox'); box.classList.toggle('hide');
+  if (!box.classList.contains('hide') && !$('#pasteText').value.trim()) $('#pasteText').value = rowsToText();
+};
+$('#btnToText').onclick = () => { $('#pasteText').value = rowsToText(); };
+$('#btnParse').onclick = () => {
+  if (!$('#name').value) return msg('#msgIn', 'err', '先に氏名を選んでください');
+  const list = parsePaste($('#pasteText').value);
+  if (!list.length) return msg('#msgIn', 'err', '日付と時刻が読み取れませんでした（例：12/1 07:38-17:16）');
+  let switched = '';
+  const withM = list.filter(x => x.m);
+  const inPeriod = x => S.rows.some(r => { const [, mm, dd] = r.date.split('-').map(Number); return mm === x.m && dd === x.d; });
+  if (withM.length && !withM.some(inPeriod)) {
+    const f = withM[0], cur = period().s;
+    let y = cur.getFullYear(), m = S.rule.ptype === '1' ? f.m : (f.d >= 16 ? f.m : f.m - 1);
+    if (m < 1) m += 12;
+    if (m < cur.getMonth() + 1 - 6) y++; else if (m > cur.getMonth() + 1 + 6) y--;
+    $('#month').value = y + '-' + pad(m);
+    LS.set('tc_month', $('#month').value); showPeriod(); loadDraft();
+    switched = `期間を ${period().start.replace(/-/g,'/')}〜${period().end.replace(/-/g,'/')} に切り替えました。`;
+  }
+  // 文字の内容で、その期間の日を置き換える（文字から消した日は休みに戻す）
+  S.rows.forEach(r => { const [, mm, dd] = r.date.split('-').map(Number);
+    if (!list.some(x => x.d === dd && (!x.m || x.m === mm))) { r.in = ''; r.out = ''; r.code = ''; r.brk = ''; r.flag = false; r.inHand = r.outHand = false; } });
+  const n = applyDays(list);
+  const out = list.length - n;
+  msg('#msgIn', n ? 'ok' : 'err', n
+    ? `${switched}${n}日分を反映しました` + (out ? `（期間外の ${out}日分は入りません）` : '')
+    : '日付が給与期間に入っていません。期間を確認してください');
+};
+$('#btnPasteClear').onclick = () => { $('#pasteText').value = ''; $('#pasteText').focus(); };
+$('#btnClear').onclick = () => {
+  if (!confirm('この期間の入力を消しますか？（保存済みのデータは消えません）')) return;
+  S.rows = blankRows(); render(); $('#pasteText').value = ''; msg('#msgIn', 'ok', 'クリアしました');
+};
+$('#btnLoad').onclick = async () => {
+  if (!$('#name').value) return msg('#msgIn', 'err', '先に氏名を選んでください');
+  msg('#msgIn', 'info', '<span class="spin"></span> 読み込み中…');
+  try {
+    const j = await api('load', { name: $('#name').value, periodStart: period().start });
+    if (!j.rows.length) return msg('#msgIn', 'info', 'この期間の保存データはありません');
+    S.rows = blankRows();
+    j.rows.forEach(x => { const r = S.rows.find(y => y.date === x.date); if (r) Object.assign(r, { code: x.code, in: x.in, out: x.out, brk: x.brk || '', special: !!x.special, note: x.note || '' }); });
+    render(); msg('#msgIn', 'ok', `保存済みの ${j.rows.length}日分を開きました`);
+  } catch (e) { msg('#msgIn', 'err', esc(e.message)); }
+};
+$('#bulk').onchange = () => {
+  const v = $('#bulk').value; if (!v) return;
+  const isP = (person() || {}).cat === 'パート';
+  if (isP !== (v === 'P')) { $('#bulk').value = ''; return msg('#msgIn', 'err', isP ? 'パートさんの区分はPです' : 'Pはパートさん専用です'); }
+  S.rows.forEach(r => { if (r.code || r.in || r.out) r.code = v; });
+  render();
+};
+$('#prevWeek').addEventListener('input', () => { LS.set(prevWeekKey(), $('#prevWeek').value); recalc(); });
+
+/* ---------- 保存（スプレッドシート） ---------- */
+$('#btnSave').onclick = async () => {
+  const p = person(); if (!p) return msg('#msgIn', 'err', '氏名を選んでください');
+  const bad = S.rows.filter(r => r.code && !r._c);
+  if (bad.length && !confirm(`時刻が入っていない出勤日が ${bad.length}日あります。このまま保存しますか？`)) return;
+  const flagged = S.rows.filter(r => r._c && r.flag).length;
+  if (flagged && !confirm(`「要確認」の日が ${flagged}日あります。確認済みとして保存しますか？`)) return;
+  const pr = period(), rate = S.cfg.rate;
+  const rows = S.rows.filter(r => r._c).map(r => {
+    const c = r._c, base = c.reg / 60 * p.wage, otPay = (c.ot + c.wot) / 60 * p.wage * (c.mult || rate);
+    return { date: r.date, dow: r.dow, code: r.code, in: r.in, out: r.out, start: fmtT(c.st), end: fmtT(c.en), brk: fmtH(c.brk), special: !!r.special,
+      regHM: fmtH(c.reg), otHM: fmtH(c.ot + c.wot), regH: dec(c.reg), otH: dec(c.ot + c.wot),
+      base: Math.round(base), otPay: Math.round(otPay), total: Math.round(base + otPay),
+      note: [r.note, c.wot ? '週40h超 ' + fmtH(c.wot) : '', r.inHand ? '出勤手書き' : '', r.outHand ? '退勤手書き' : ''].filter(Boolean).join(' / ') };
+  });
+  const s = S.sum;
+  const summary = { days: s.days, T: s.cnt.T, A: s.cnt.A, B: s.cnt.B, S: s.cnt.S, P: s.cnt.P,
+    regH: dec(s.regMin), otH: dec(s.otMin),
+    base: Math.round(s.base), otPay: Math.round(s.otPay), total: Math.round(s.base + s.otPay) };
+  const btn = $('#btnSave'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 保存中…';
+  try {
+    const j = await api('save', { name: p.name, cat: p.cat, wage: p.wage, rate, periodStart: pr.start, periodEnd: pr.end, rows, summary });
+    msg('#msgIn', 'ok', `保存しました（${j.saved}日分・${esc(j.at)}）。同じ氏名・期間は上書きされます。`);
+    $('#msgIn').scrollIntoView({ behavior:'smooth', block:'center' });
+  } catch (e) {
+    msg('#msgIn', 'err', '保存できませんでした：' + esc(e.message) + '<br>入力内容はこの端末に残っています。電波の良い所でもう一度押してください。');
+    $('#msgIn').scrollIntoView({ behavior:'smooth', block:'center' });
+  } finally { btn.disabled = false; btn.textContent = 'スプレッドシートに保存'; }
+};
+
+/* ---------- 保存済み一覧 ---------- */
+async function loadList(){
+  const box = $('#list'); box.innerHTML = '<span class="spin"></span>';
+  try {
+    const j = await api('periods');
+    box.innerHTML = j.list.length ? j.list.slice().reverse().map(x =>
+      `<div><span>${esc(String(x.start).slice(0,7))}期　${esc(x.name)}（${esc(x.cat)}）</span><b>${Number(x.total||0).toLocaleString()}円</b></div>`).join('')
+      : '<p class="note">まだ保存はありません</p>';
+  } catch (e) { box.innerHTML = `<p class="note" style="color:var(--err)">${esc(e.message)}</p>`; }
+}
+$('#btnList').onclick = loadList;
+
+/* ---------- 設定 ---------- */
+$('#url').value = S.url; $('#key').value = S.key;
+$('#btnConnect').onclick = () => {
+  S.url = $('#url').value.trim(); S.key = $('#key').value.trim();
+  LS.set('tc_url', S.url); LS.set('tc_key', S.key);
+  msg('#msgSet', 'info', '<span class="spin"></span> 接続中…');
+  init(false);
+};
+function showRule(){
+  $('#r_ptype').value = S.rule.ptype; $('#r_mode').value = mode();
+  $('#r_bufIn').value = S.rule.bufIn; $('#r_bufOut').value = S.rule.bufOut; $('#r_weekly').checked = !!S.rule.weekly;
+  $('#ruleText').textContent = `今：${S.rule.ptype === '1' ? '1日〜月末' : '16日〜翌月15日'}／退勤は${mode()}／始業前${S.rule.bufIn}分・片付け${S.rule.bufOut}分／研修生の週40時間 ${S.rule.weekly ? 'あり' : 'なし'}`;
+  $('#cfgText').textContent = `現在：割増率 ${S.cfg.rate}（スプレッドシートの設定）`;
+  $('#monthLabel').textContent = '給与期間（' + (S.rule.ptype === '1' ? '1日〜月末' : '開始月の16日〜翌月15日') + '）';
+}
+$('#btnRule').onclick = () => {
+  S.rule = { ptype: $('#r_ptype').value, mode: $('#r_mode').value, bufIn: +$('#r_bufIn').value || 0, bufOut: +$('#r_bufOut').value || 0, weekly: $('#r_weekly').checked };
+  LS.set('tc_rule', S.rule); showRule(); showPeriod(); loadDraft(); render();
+  msg('#msgSet', 'ok', '保存しました');
+};
+
+/* ---------- 起動 ---------- */
+$('#month').value = LS.get('tc_month', defaultMonth());
+function showPeriod(){ const p = period(); $('#periodText').textContent = `${p.start.replace(/-/g,'/')} 〜 ${p.end.replace(/-/g,'/')}`; }
+$('#month').onchange = () => { LS.set('tc_month', $('#month').value); showPeriod(); loadDraft(); render(); };
+$('#name').onchange = onPersonChange;
+showRule();
+showPeriod();
+fillNames();
+if (S.url) init(true); else { msg('#msgIn', 'info', 'はじめに「設定」タブでGASのURLと合言葉を登録してください'); }
+})();
+</script>
+</body>
+</html>
