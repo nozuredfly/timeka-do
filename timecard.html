@@ -227,7 +227,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <select id="r_mode"><option value="切り捨て">切り捨て（退勤17:16→17:00、出勤7:38→8:00）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
     <div class="row2">
       <div><label>出勤：始業の何分前までに来れば間に合いか</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
-      <div><label>退勤：片付けの分（数えない分）</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
+      <div><label>退勤：17:00の後の片付けの分</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
     </div>
     <label class="sp" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="r_weekly" style="width:20px;height:20px">研修生は「1日8時間・週40時間（月〜日）」を超えた分を残業にする</label>
     <button class="btn" id="btnRule" style="margin-top:10px">保存</button>
@@ -238,7 +238,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <p class="note">
       すべての時刻を30分単位（:00 と :30）にそろえてから計算します。<br>
       出勤：打刻に「始業前の分」（初期15分）を足して、次の :00/:30 に切り上げ。7:38→8:00、7:50→8:30。<br>
-      退勤：打刻から「片付けの分」（初期15分）を引いて、:00/:30 に切り捨て。17:16→17:00、17:46→17:30、16:52→16:30。<br>
+      退勤：:00/:30 に切り捨て。16:52→16:30、17:14→17:00。17:00より後は片付けの15分を数えないので、17:44までは17:00、17:45〜は17:30。<br>
       T：8:00〜17:00。8:00前の打刻は8:00から。17:00より後は残業（30分単位）。<br>
       A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
       P（パート）：9:00〜16:00。昼1時間は無給。16:00以降は延長（割増なし）。<br>
@@ -346,9 +346,13 @@ function roundIn(m){  // 出勤：始業前の分を足して、会社側に寄�
   const x = m + (+S.rule.bufIn || 0), md = mode();
   return md === '切り上げ' ? R30.down(x) : md === '四捨五入' ? R30.near(x) : R30.up(x);
 }
-function roundOut(m){ // 退勤：片付けの分を引いて、切り捨て
-  const x = m - (+S.rule.bufOut || 0), md = mode();
-  return md === '切り上げ' ? R30.up(x) : md === '四捨五入' ? R30.near(x) : R30.down(x);
+function roundOut(m, code){ // 退勤：30分単位に切り捨て。17:00より後は片付けの分（初期15分）を引いてから数える
+  const md = mode(), R = x => md === '切り上げ' ? R30.up(x) : md === '四捨五入' ? R30.near(x) : R30.down(x);
+  if ((code === 'T' || code === 'A' || code === 'B') && m >= 1020) {   // 17:00〜17:14 は17:00、17:45 で17:30
+    const x = m - 1020 - (+S.rule.bufOut || 0);
+    return 1020 + (x <= 0 ? 0 : R(x));
+  }
+  return R(m);
 }
 
 /* ---------- 期間 ---------- */
@@ -376,7 +380,7 @@ function defCode(){ const p = person(); return p && p.cat === 'パート' ? 'P' 
 function calcDay(r, cat){
   const code = r.code, inM = parseT(r.in), outM = parseT(r.out);
   if (!code || inM === null || outM === null) return null;
-  const ri = roundIn(inM), ro = roundOut(outM);
+  const ri = roundIn(inM), ro = roundOut(outM, code);
   let st;
   if (code === 'T') st = Math.max(480, ri);
   else if (code === 'A' || code === 'B' || code === 'S') st = ri <= 450 ? Math.max(300, ri) : Math.max(480, ri);
