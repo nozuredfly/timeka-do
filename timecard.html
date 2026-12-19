@@ -224,10 +224,10 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <label>給与期間</label>
     <select id="r_ptype"><option value="16">16日〜翌月15日</option><option value="1">1日〜月末</option></select>
     <label>退勤の端数（出勤は逆向きになります）</label>
-    <select id="r_mode"><option value="切り捨て">切り捨て（退勤17:14→17:00・17:30→17:00・17:45→17:30）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
+    <select id="r_mode"><option value="切り捨て">切り捨て（退勤16:30→16:00・17:15→17:00・17:45→17:30）</option><option value="四捨五入">15分で四捨五入</option><option value="切り上げ">切り上げ（働いた人に有利）</option></select>
     <div class="row2">
-      <div><label>出勤：始業の何分前までに来れば間に合いか</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
-      <div><label>退勤：17:00の後の片付けの分</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
+      <div><label>出勤：何分より前か</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
+      <div><label>退勤：片付けの分</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
     </div>
     <label class="sp" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="r_weekly" style="width:20px;height:20px">研修生は「1日8時間・週40時間（月〜日）」を超えた分を残業にする</label>
     <button class="btn" id="btnRule" style="margin-top:10px">保存</button>
@@ -237,8 +237,8 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <h2>計算ルール</h2>
     <p class="note">
       すべての時刻を30分単位（:00 と :30）にそろえてから計算します。<br>
-      出勤：打刻に「始業前の分」（初期15分）を足して、次の :00/:30 に切り上げ。7:38→8:00、7:50→8:30。<br>
-      退勤：:00/:30 に切り捨て。16:52→16:30、17:14→17:00。17:00より後は片付けの15分を数えないので、17:44までは17:00、17:45〜は17:30。<br>
+      出勤：開始の「15分より前」（:14・:44まで）の打刻はその開始。ちょうど15分前（:15・:45）以降は次の30分。7:44→8:00、7:45→8:30、9:15→10:00。<br>
+      退勤：早退・定時・残業とも、打刻から片付け15分を引いて :00/:30 に切り捨て。16:30→16:00、16:52→16:30、17:15→17:00、17:45→17:30。<br>
       T：8:00〜17:00。8:00前の打刻は8:00から。17:00より後は残業（30分単位）。<br>
       A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
       P（パート）：9:00〜16:00。昼1時間は無給。16:00以降は延長（割増なし）。<br>
@@ -342,17 +342,16 @@ const R30 = {
   down: m => Math.floor(m / 30) * 30,
   near: m => Math.floor((m + 15) / 30) * 30
 };
-function roundIn(m){  // 出勤：始業前の分を足して、会社側に寄せる向き＝切り上げ
-  const x = m + (+S.rule.bufIn || 0), md = mode();
-  return md === '切り上げ' ? R30.down(x) : md === '四捨五入' ? R30.near(x) : R30.up(x);
+function roundIn(m){  // 出勤：準備の分を足して切り上げ。ちょうど準備分数前（:15/:45）は次の30分
+  const buf = +S.rule.bufIn || 0, x = m + buf, md = mode();
+  if (md === '切り上げ') return R30.down(x);
+  if (md === '四捨五入') return R30.near(x);
+  // 「buf分より前」に来たときだけ間に合う。ちょうど buf 分前は次の区切りへ。
+  return R30.up(buf > 0 && x % 30 === 0 ? x + 30 : x);
 }
-function roundOut(m, code){ // 退勤：30分単位に切り捨て。17:00より後は片付けの分（初期15分）を引いてから数える
-  const md = mode(), R = x => md === '切り上げ' ? R30.up(x) : md === '四捨五入' ? R30.near(x) : R30.down(x);
-  if ((code === 'T' || code === 'A' || code === 'B') && m >= 1020) {   // 17:00〜17:14 は17:00、17:45 で17:30
-    const x = m - 1020 - (+S.rule.bufOut || 0);
-    return 1020 + (x <= 0 ? 0 : R(x));
-  }
-  return R(m);
+function roundOut(m){ // 退勤：早退・定時・残業とも、片付けの分を引いてから30分単位
+  const x = Math.max(0, m - (+S.rule.bufOut || 0)), md = mode();
+  return md === '切り上げ' ? R30.up(x) : md === '四捨五入' ? R30.near(x) : R30.down(x);
 }
 
 /* ---------- 期間 ---------- */
@@ -380,7 +379,7 @@ function defCode(){ const p = person(); return p && p.cat === 'パート' ? 'P' 
 function calcDay(r, cat){
   const code = r.code, inM = parseT(r.in), outM = parseT(r.out);
   if (!code || inM === null || outM === null) return null;
-  const ri = roundIn(inM), ro = roundOut(outM, code);
+  const ri = roundIn(inM), ro = roundOut(outM);
   let st;
   if (code === 'T') st = Math.max(480, ri);
   else if (code === 'A' || code === 'B' || code === 'S') st = ri <= 450 ? Math.max(300, ri) : Math.max(480, ri);
@@ -898,7 +897,7 @@ $('#btnConnect').onclick = () => {
 function showRule(){
   $('#r_ptype').value = S.rule.ptype; $('#r_mode').value = mode();
   $('#r_bufIn').value = S.rule.bufIn; $('#r_bufOut').value = S.rule.bufOut; $('#r_weekly').checked = !!S.rule.weekly;
-  $('#ruleText').textContent = `今：${S.rule.ptype === '1' ? '1日〜月末' : '16日〜翌月15日'}／退勤は${mode()}／始業前${S.rule.bufIn}分・片付け${S.rule.bufOut}分／研修生の週40時間 ${S.rule.weekly ? 'あり' : 'なし'}`;
+  $('#ruleText').textContent = `今：${S.rule.ptype === '1' ? '1日〜月末' : '16日〜翌月15日'}／退勤は${mode()}／開始の${S.rule.bufIn}分より前・片付け${S.rule.bufOut}分／研修生の週40時間 ${S.rule.weekly ? 'あり' : 'なし'}`;
   $('#cfgText').textContent = `現在：割増率 ${S.cfg.rate}（スプレッドシートの設定）`;
   $('#monthLabel').textContent = '給与期間（' + (S.rule.ptype === '1' ? '1日〜月末' : '○月分＝前の月の16日〜その月の15日。カードの「○月」と同じ') + '）';
 }
