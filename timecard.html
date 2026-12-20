@@ -97,6 +97,30 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
 .list div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+/* 給与支給日・行事 */
+.paycal{padding:10px 12px}
+.paycal-toggle{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;
+  border:0;background:transparent;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.paycal-toggle b{display:block;font-size:14px;line-height:1.3}
+.paycal-peek{display:block;margin-top:3px;font-size:13px;font-weight:700;color:var(--pri);line-height:1.4}
+.paycal-chev{flex:0 0 auto;margin-top:2px;font-size:12px;color:var(--sub);font-weight:700;white-space:nowrap}
+.paycal-body{margin-top:10px}
+.paycal.closed .paycal-body{display:none}
+.paycal-pays{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.paycal-pay{background:var(--pri2);border-radius:8px;padding:8px 10px;min-width:0}
+.paycal-pay .k{font-size:11px;color:var(--sub);line-height:1.3}
+.paycal-pay .v{margin-top:2px;font-size:15px;font-weight:700;color:var(--pri);line-height:1.35}
+.paycal-pay .why{margin-top:3px;font-size:11px;color:var(--warn);line-height:1.4}
+.paycal-ev{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.paycal-ev h3{margin:0 0 6px;font-size:12px;color:var(--sub);font-weight:700}
+.paycal-ev ul{margin:0;padding:0 0 0 1.15em;font-size:12px;line-height:1.55}
+.paycal-ev li{margin:0 0 3px}
+.paycal-rem{margin:8px 0 0;font-size:11px;color:var(--sub);line-height:1.5}
+@media (max-width:560px){
+  .paycal-pays,.paycal-ev{grid-template-columns:1fr}
+  .paycal-pay .v{font-size:14px}
+}
 </style>
 </head>
 <body>
@@ -110,6 +134,17 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
 </header>
 
 <main>
+<section class="card paycal" id="paycal">
+  <button type="button" class="paycal-toggle" id="paycalToggle" aria-expanded="true" aria-controls="paycalBody">
+    <span>
+      <b>今月・来月の給与支給日と行事</b>
+      <small class="paycal-peek" id="paycalPeek">支給日を計算しています…</small>
+    </span>
+    <span class="paycal-chev" id="paycalChev">閉じる</span>
+  </button>
+  <div class="paycal-body" id="paycalBody"></div>
+</section>
+
 <!-- 計算 -->
 <section id="tab-calc">
   <div class="card">
@@ -335,6 +370,165 @@ const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
 const DOW = ['日','月','火','水','木','金','土'];
+
+/* ---------- 給与支給日・国民の祝日・月次行事 ---------- */
+const PAYDAY_SHIFT_NOTE = '※25日が土日祝のため前銀行営業日';
+const MONTHLY_SAVE_REMINDER = '確定後にGoogleドライブ＆会社PCへ月次保存 → 翌月の当月就業日数を更新';
+const PAYROLL_EVENTS = {
+  1: ['源泉徴収票の交付', '給与支払報告書（市区町村・1月末期限）', '法定調書合計表（税務署・1月末期限）', '源泉所得税の納付（1/10期限）'],
+  2: ['確定申告・決算向け給与データの整理', '労働保険年度更新の準備開始'],
+  3: ['協会けんぽ（愛知）新保険料率の切替確認（3月分＝4月控除から反映）', '春の昇給・時給改定の確認'],
+  4: ['新年度の雇用保険料率（農林水産）・子ども・子育て支援金率の確認', '算定基礎届の基準月スタート（4・5・6月分）', '新入社員・実習生の手続き確認'],
+  5: ['住民税の特別徴収税額決定通知書の到着確認', '労働保険年度更新の賃金集計', '算定基礎届の対象月（5月分）'],
+  6: ['住民税の年次切替（6月給与から新額反映）', '労働保険の年度更新申告・納付準備（7/10期限）', '算定基礎届の準備（4・5・6月分集計・7/10期限）'],
+  7: ['算定基礎届の提出（7/10期限）', '労働保険年度更新の申告・納付（7/10期限）', '源泉所得税・納期の特例（7/10期限）', '夏季賞与・賞与支払届（ある場合）'],
+  8: ['お盆前の支給日・振込日程の確認', '最低賃金改定の動向確認'],
+  9: ['標準報酬月額の定時決定通知の確認（9月分＝10月控除から新等級反映）', '愛知県最低賃金改定の準備（10月発効）'],
+  10: ['愛知県最低賃金の改定反映（時給確認）', '新社会保険料（定時決定後）の控除開始', '年末調整の準備案内'],
+  11: ['年末調整書類（扶養控除等申告書・保険料控除申告書等）の配布・回収', '冬季賞与の検討'],
+  12: ['年末調整の計算・還付金（または徴収金）の反映', '冬季賞与・賞与支払届（ある場合）', '来年の扶養控除等申告書の確認', '年次確定データの保存']
+};
+function nthMonday(year, month, n){
+  const first = new Date(year, month - 1, 1);
+  const add = (1 - first.getDay() + 7) % 7;
+  return 1 + add + (n - 1) * 7;
+}
+function equinoxDay(year, spring){
+  const base = spring ? 20.8431 : 23.2488;
+  return Math.floor(base + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+}
+function jpHolidayMap(year){
+  jpHolidayMap.cache = jpHolidayMap.cache || {};
+  if (jpHolidayMap.cache[year]) return jpHolidayMap.cache[year];
+  const named = {};
+  const add = (m, d, name) => { named[year + '-' + pad(m) + '-' + pad(d)] = name; };
+  add(1, 1, '元日');
+  add(1, nthMonday(year, 1, 2), '成人の日');
+  add(2, 11, '建国記念の日');
+  add(2, 23, '天皇誕生日');
+  add(3, equinoxDay(year, true), '春分の日');
+  add(4, 29, '昭和の日');
+  add(5, 3, '憲法記念日');
+  add(5, 4, 'みどりの日');
+  add(5, 5, 'こどもの日');
+  add(7, nthMonday(year, 7, 3), '海の日');
+  add(8, 11, '山の日');
+  add(9, nthMonday(year, 9, 3), '敬老の日');
+  add(9, equinoxDay(year, false), '秋分の日');
+  add(10, nthMonday(year, 10, 2), 'スポーツの日');
+  add(11, 3, '文化の日');
+  add(11, 23, '勤労感謝の日');
+  const map = Object.assign({}, named);
+  Object.keys(named).sort().forEach(k => {
+    const [y, m, d] = k.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getDay() !== 0) return;
+    const n = new Date(dt);
+    do { n.setDate(n.getDate() + 1); } while (map[ymd(n)]);
+    map[ymd(n)] = '休日';
+  });
+  for (let d = new Date(year, 0, 2); d.getFullYear() === year && !(d.getMonth() === 11 && d.getDate() === 31); d.setDate(d.getDate() + 1)) {
+    const k = ymd(d);
+    if (map[k]) continue;
+    const prev = new Date(d); prev.setDate(d.getDate() - 1);
+    const next = new Date(d); next.setDate(d.getDate() + 1);
+    if (named[ymd(prev)] && named[ymd(next)]) map[k] = '休日';
+  }
+  jpHolidayMap.cache[year] = map;
+  return map;
+}
+function isJpHoliday(year, month, day){
+  return !!jpHolidayMap(year)[year + '-' + pad(month) + '-' + pad(day)];
+}
+function isBankClosed(date){
+  const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate(), w = date.getDay();
+  if (w === 0 || w === 6) return true;
+  if (isJpHoliday(y, m, d)) return true;
+  if (m === 12 && d === 31) return true;
+  if (m === 1 && (d === 2 || d === 3)) return true;
+  return false;
+}
+function paydayInfo(year, month){
+  const scheduled = new Date(year, month - 1, 25);
+  const paid = new Date(scheduled);
+  while (isBankClosed(paid)) paid.setDate(paid.getDate() - 1);
+  const shifted = ymd(paid) !== ymd(scheduled);
+  return {
+    year, month,
+    scheduledYmd: ymd(scheduled),
+    scheduledDow: DOW[scheduled.getDay()],
+    paidYmd: ymd(paid),
+    paidYear: paid.getFullYear(),
+    paidMonth: paid.getMonth() + 1,
+    paidDay: paid.getDate(),
+    paidDow: DOW[paid.getDay()],
+    shifted,
+    reason: shifted ? PAYDAY_SHIFT_NOTE : ''
+  };
+}
+function payrollEvents(month){
+  return (PAYROLL_EVENTS[month] || []).slice();
+}
+function yearPaydays(year){
+  const out = [];
+  for (let m = 1; m <= 12; m++) out.push(paydayInfo(year, m));
+  return out;
+}
+function payrollCalendar(year, month){
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return {
+    year, month, nextYear, nextMonth,
+    thisPayday: paydayInfo(year, month),
+    nextPayday: paydayInfo(nextYear, nextMonth),
+    thisEvents: payrollEvents(month),
+    nextEvents: payrollEvents(nextMonth),
+    reminder: MONTHLY_SAVE_REMINDER
+  };
+}
+function paydayLabel(info){
+  return info.paidMonth + '月' + info.paidDay + '日（' + info.paidDow + '）';
+}
+function payCalYM(){
+  const v = $('#month') && $('#month').value;
+  if (v && /^\d{4}-\d{2}$/.test(v)) {
+    const [y, m] = v.split('-').map(Number);
+    if (y && m >= 1 && m <= 12) return { year: y, month: m };
+  }
+  const t = new Date();
+  return { year: t.getFullYear(), month: t.getMonth() + 1 };
+}
+function renderPayCal(){
+  const box = $('#paycal');
+  if (!box) return;
+  const { year, month } = payCalYM();
+  const cal = payrollCalendar(year, month);
+  const thisPay = cal.thisPayday, nextPay = cal.nextPayday;
+  $('#paycalPeek').textContent = '今月（' + year + '年' + month + '月）の支給日：' + paydayLabel(thisPay)
+    + (thisPay.shifted ? '　' + thisPay.reason : '');
+  const payBlock = (title, info) =>
+    '<div class="paycal-pay"><div class="k">' + title + '</div><div class="v">' + paydayLabel(info) + '</div>'
+    + (info.shifted ? '<div class="why">' + esc(info.reason) + '</div>' : '') + '</div>';
+  const list = items => '<ul>' + items.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+  $('#paycalBody').innerHTML =
+    '<div class="paycal-pays">'
+    + payBlock('今月（' + year + '年' + month + '月）の支給日', thisPay)
+    + payBlock('来月（' + cal.nextYear + '年' + cal.nextMonth + '月）の支給日', nextPay)
+    + '</div>'
+    + '<div class="paycal-ev">'
+    + '<div><h3>今月の行事</h3>' + list(cal.thisEvents) + '</div>'
+    + '<div><h3>来月の準備</h3>' + list(cal.nextEvents) + '</div>'
+    + '</div>'
+    + '<p class="paycal-rem">' + esc(cal.reminder) + '</p>';
+}
+function setPayCalOpen(open){
+  const box = $('#paycal');
+  if (!box) return;
+  box.classList.toggle('closed', !open);
+  $('#paycalToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+  $('#paycalChev').textContent = open ? '閉じる' : '開く';
+  LS.set('tc_paycal_open', open);
+}
 
 /* 30分単位にそろえる */
 const R30 = {
@@ -909,8 +1103,10 @@ $('#btnRule').onclick = () => {
 
 /* ---------- 起動 ---------- */
 $('#month').value = defaultMonth();   // 開くたびに、いま計算する月分にする
-function showPeriod(){ const p = period(), [y, m] = ($('#month').value || defaultMonth()).split('-').map(Number); $('#periodText').textContent = `${y}年${m}月分：${p.start.replace(/-/g,'/')} 〜 ${p.end.replace(/-/g,'/')}`; }
+function showPeriod(){ const p = period(), [y, m] = ($('#month').value || defaultMonth()).split('-').map(Number); $('#periodText').textContent = `${y}年${m}月分：${p.start.replace(/-/g,'/')} 〜 ${p.end.replace(/-/g,'/')}`; renderPayCal(); }
 $('#month').onchange = () => { LS.set('tc_month', $('#month').value); showPeriod(); loadDraft(); render(); };
+$('#paycalToggle').onclick = () => setPayCalOpen($('#paycal').classList.contains('closed'));
+setPayCalOpen(LS.get('tc_paycal_open', true) !== false);
 $('#name').onchange = onPersonChange;
 showRule();
 showPeriod();
