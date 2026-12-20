@@ -71,20 +71,21 @@ function extractConst(src, name) {
   throw new Error('定数が終わっていない: ' + name);
 }
 
-const names = ['parseT', 'parseH', 'roundIn', 'roundOut', 'calcDay'];
+const names = ['parseT', 'parseH', 'fmtT', 'roundIn', 'roundOut', 'parseSlotPairs', 'slotsText', 'noteSlots', 'cleanSlots', 'rowSlots', 'roundNoteT', 'overlapMin', 'slotAutoBrk', 'calcSlotDay', 'calcDay'];
 const src = [
   "'use strict';",
   extractConst(html, 'z2h'),
   extractConst(html, 'R30'),
   extractConst(html, 'mode'),
-  ...names.map(name => extractFunction(html, name))
+  ...names.filter(name => name !== 'fmtT').map(name => extractFunction(html, name)),
+  extractConst(html, 'fmtT')
 ].join('\n\n');
 
 const S = {
   rule: { ptype: '16', mode: '切り捨て', bufIn: 15, bufOut: 15, weekly: true },
   cfg: { rate: 1.25, round: '切り捨て' }
 };
-const api = new Function('S', src + '\nreturn { ' + names.join(', ') + ', fmtT: m => Math.floor(m/60) + \':\' + String(m%60).padStart(2,\'0\') };')(S);
+const api = new Function('S', src + '\nreturn { ' + names.join(', ') + ' };')(S);
 const { parseT, roundIn, roundOut, calcDay, fmtT } = api;
 
 let failed = 0;
