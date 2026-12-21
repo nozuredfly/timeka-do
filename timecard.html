@@ -278,7 +278,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
       A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
       P（パート）：9:00〜16:00。パートさんは9:00より前の打刻なら9:00から（8:50→9:00）。昼1時間は無給。16:00以降は延長（割増なし）。<br>
       休憩（無給）：昼12:00〜13:00。研修生はさらに10:00〜10:30・15:00〜15:30（取れなかった日は「特例」にチェック）。<br>
-      残業（割増）：17:00より後の分（研修生も同じ。研修生は定時内が1日7時間）と、1日8時間を超えた分。研修生は週（月〜日）40時間を超えた分も残業。<br>
+      残業（割増）：17:00より後の分（研修生も同じ。研修生は定時内が1日7時間）。研修生は1日8時間・週（月〜日）40時間を超えた分も残業。<br>
       割増率はスプレッドシートの「設定」シート。
     </p>
     <p class="note" id="cfgText"></p>
@@ -596,12 +596,12 @@ function calcDay(r, cat){
   const hb = parseH(r.brk);
   const brk = hb === null ? autoBrk : hb;
   const work = Math.max(0, en - st - brk);
-  // 全区分（研修生も）：定時の終わり（17:00など）より後が残業。1日の定時内は8時間まで。
+  // 全区分（研修生も）：定時の終わり（17:00など）より後が残業。研修生の1日の定時内は8時間まで。
   // 研修生は休憩が2時間なので、8:00〜17:00で定時内7時間、17:30からが残業（×割増率）。
   const re = Math.min(en, regEnd);
   let regBrk = brkTo(re);
   if (hb !== null) regBrk = Math.min(hb, Math.max(0, re - st));          // 手で入れた休憩は定時内から引く
-  let reg = Math.min(work, 480, Math.max(0, re - st - regBrk));
+  let reg = Math.min(work, trainee ? 480 : Infinity, Math.max(0, re - st - regBrk));
   const ot = code === 'S' ? 0 : Math.max(0, work - reg);
   return { st, en, brk, work, reg, ot, wot: 0, mult: code === 'P' ? 1 : null };
 }
