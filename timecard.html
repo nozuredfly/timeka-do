@@ -75,6 +75,17 @@ textarea{min-height:140px;font-size:14px;font-family:ui-monospace,Menlo,Consolas
 .d2 .nt input{padding:6px 8px;font-size:14px}
 .badge{font-size:11px;padding:2px 6px;border-radius:6px;background:#ffe2a8;color:#7a4b00;font-weight:700}
 .colhead{display:grid;grid-template-columns:52px 58px 1fr 1fr 64px;gap:6px;font-size:11px;color:var(--sub);text-align:center;margin-bottom:4px}
+.slots{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.slot{display:grid;grid-template-columns:42px 1fr 1fr 40px;gap:6px;align-items:center}
+.slot .lb{font-size:12px;color:var(--sub);font-weight:700;text-align:center}
+.slot input{padding:8px 4px;font-size:16px;text-align:center}
+.slot .del{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 0;font:inherit;font-size:13px;color:var(--err)}
+.addslot{margin-top:6px;border:1px dashed var(--pri);background:var(--pri2);color:var(--pri);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;font-weight:700;width:100%}
+.day.multi .d1 input[data-k=in],.day.multi .d1 input[data-k=out]{background:#f3f5f3}
+@media (max-width:560px){
+  .slot{grid-template-columns:36px 1fr 1fr 36px}
+  .slot input{font-size:16px}
+}
 
 /* 確定 */
 table.sum{width:100%;border-collapse:collapse;font-size:14px}
@@ -166,7 +177,8 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
     <input type="file" id="file" accept="image/*,application/pdf" multiple class="hide">
     <div id="pasteBox" class="hide">
       <label>読み取った打刻（1行に1日）。まちがいはここで直して「反映する」。例）12/1 07:38-17:16　または　1 07:38 17:16</label>
-      <textarea id="pasteText" placeholder="12/1 07:38-17:16&#10;12/2 07:42-17:30"></textarea>
+      <p class="note" style="margin-top:0">手書きノートの中抜けは、写真の読み取り結果もこの欄に出ます。例）12/01 08:00-11:00 13:30-16:00</p>
+      <textarea id="pasteText" placeholder="12/1 07:38-17:16&#10;12/2 07:42-17:30&#10;12/3 08:00-11:00 13:30-16:00"></textarea>
       <div class="btns">
         <button class="btn" id="btnParse">反映する</button>
         <button class="btn ghost" id="btnToText">今の内容を文字にする</button>
@@ -195,6 +207,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
       <span><span class="badge">手書き</span> <span class="badge">要確認</span> は黄色の行</span>
     </div>
     <p class="note">青い字の「計算」が30分単位にそろえた時刻です（タイムカードに手で書いていた数字の代わり）。休憩は自動で入ります。ちがう日は右の休憩の欄に「1.5」や「2」と入れてください。</p>
+    <p class="note">手書きノートの中抜け勤務は、写真・PDFを読み込むとそのまま午前・午後の枠になります。枠と枠のあいだは休憩として差し引き、昼休みを二重には引きません。「＋午後を追加」で画面からも足せます。</p>
     <p class="note" id="yuInline" style="font-size:14px;color:var(--ink)"></p>
     <div class="colhead" style="margin-top:10px"><span>日</span><span>区分</span><span>出勤</span><span>退勤</span><span>休憩</span></div>
     <div id="days"></div>
@@ -278,6 +291,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
       A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
       P（パート）：9:00〜16:00。パートさんは9:00より前の打刻なら9:00から（8:50→9:00）。昼1時間は無給。16:00以降は延長（割増なし）。<br>
       休憩（無給）：昼12:00〜13:00。研修生はさらに10:00〜10:30・15:00〜15:30（取れなかった日は「特例」にチェック）。<br>
+      1日に時間帯が2つ以上ある日（手書きノートの中抜け）：各枠の時間を足して実働にします。枠のあいだは休憩です。1つの枠が12:00〜13:00をまたぐときだけ、その枠から昼休みを引きます。ノートの時刻はすでに区切りがよいので、打刻の15分そろえはしません。残業は1枠の日と同じです。<br>
       残業（割増）：17:00より後の分（研修生も同じ。研修生は定時内が1日7時間）。研修生は1日8時間・週（月〜日）40時間を超えた分も残業。<br>
       割増率はスプレッドシートの「設定」シート。
     </p>
@@ -332,7 +346,7 @@ const S = {
   url: LS.get('tc_url',''), key: LS.get('tc_key',''),
   wages: LS.get('tc_wages', []), cfg: LS.get('tc_cfg', { rate:1.25, round:'切り捨て' }),
   rule: Object.assign({ ptype:'16', mode:'', bufIn:15, bufOut:15, weekly:true }, LS.get('tc_rule', {})),
-  rows: []    // {date, dow, code, in, out, brk, special, note, inHand, outHand, flag}
+  rows: []    // {date, dow, code, in, out, brk, special, note, inHand, outHand, flag, slots}
 };
 const mode = () => S.rule.mode || (S.cfg.round === '切り上げ' ? '切り上げ' : '切り捨て');
 
@@ -570,7 +584,125 @@ function prevYM(){ const [y, m] = ($('#month').value || defaultMonth()).split('-
 function person(){ return S.wages.find(w => w.name === $('#name').value) || null; }
 function defCode(){ const p = person(); return p && p.cat === 'パート' ? 'P' : ($('#bulk').value || 'T'); }
 
+function parseSlotPairs(text){
+  const t = z2h(String(text || '')).replace(/[：]/g, ':').replace(/[．]/g, ':');
+  const pairs = [];
+  const re = /(\d{1,2}:\d{2})\s*[-〜~～ー−–—－]\s*(\d{1,2}:\d{2})/g;
+  let m;
+  while ((m = re.exec(t))) pairs.push({ in: m[1], out: m[2] });
+  if (pairs.length) return pairs;
+  const times = t.match(/\d{1,2}:\d{2}/g) || [];
+  if (times.length >= 4 && times.length % 2 === 0) {
+    for (let i = 0; i < times.length; i += 2) pairs.push({ in: times[i], out: times[i + 1] });
+  }
+  return pairs;
+}
+function slotsText(slots){
+  return (slots || []).map(s => {
+    const a = parseT(s.in), b = parseT(s.out);
+    return (a === null ? (s.in || '') : fmtT(a)) + '-' + (b === null ? (s.out || '') : fmtT(b));
+  }).join(' / ');
+}
+function noteSlots(note){
+  const pairs = parseSlotPairs(note);
+  return pairs.length >= 2 ? pairs : [];
+}
+function stripSlotNote(note){
+  let s = String(note || '');
+  if (noteSlots(s).length < 2) return s.trim();
+  s = s.replace(/(\d{1,2}:\d{2})\s*[-〜~～ー−–—－]\s*(\d{1,2}:\d{2})/g, ' ');
+  return s.replace(/[\/／、,，]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+function withSlotNote(note, slots){
+  const base = stripSlotNote(note);
+  if (!slots || slots.length < 2) return base;
+  const mark = slotsText(slots);
+  return base ? base + ' / ' + mark : mark;
+}
+function cleanSlots(slots){
+  return (slots || []).map(s => {
+    const a = parseT(s && s.in), b = parseT(s && s.out);
+    if (a === null || b === null) return null;
+    return { in: fmtT(a), out: fmtT(b < 720 && b <= a ? b + 720 : b) };
+  }).filter(Boolean);
+}
+function rowSlots(r){
+  const own = cleanSlots(r && r.slots);
+  if (own.length >= 2) return own;
+  return cleanSlots(noteSlots(r && r.note));
+}
+function displaySlots(r){
+  if (r && Array.isArray(r.slots) && r.slots.length >= 2) return r.slots;
+  return rowSlots(r);
+}
+function syncSlotEnds(r){
+  if (!r) return r;
+  if ((!Array.isArray(r.slots) || r.slots.length < 2)) {
+    const fromNote = cleanSlots(noteSlots(r.note));
+    if (fromNote.length >= 2) r.slots = fromNote;
+  }
+  const complete = cleanSlots(r.slots);
+  if (complete.length >= 2) {
+    r.in = complete[0].in;
+    r.out = complete[complete.length - 1].out;
+  }
+  return r;
+}
+function roundNoteT(m){
+  const md = mode();
+  return md === '切り上げ' ? R30.up(m) : md === '四捨五入' ? R30.near(m) : R30.down(m);
+}
+function overlapMin(st, en, a, b){ return Math.max(0, Math.min(en, b) - Math.max(st, a)); }
+function slotAutoBrk(st, en, code, cat, r){
+  const trainee = cat === '研修生' && code !== 'P';
+  const sp = r.special === true || r.special === 1 || /^(true|TRUE|両方)$/.test(String(r.special || '')) ? 'both' : String(r.special || '');
+  const skAm = sp === 'both' || sp === '午前', skPm = sp === 'both' || sp === '午後';
+  const lunchMax = r.lunch === undefined || r.lunch === null || r.lunch === '' || !isFinite(+r.lunch) ? 60 : Math.min(60, Math.max(0, Math.round(+r.lunch)));
+  if (code === 'S') return 0;
+  return Math.min(lunchMax, overlapMin(st, en, 720, 780))
+    + (trainee && !skAm ? overlapMin(st, en, 600, 630) : 0)
+    + (trainee && !skPm ? overlapMin(st, en, 900, 930) : 0);
+}
+function calcSlotDay(r, cat, slots){
+  const code = r.code;
+  if (!code || code === '有') return null;
+  const norm = cleanSlots(slots).map(s => {
+    const st = roundNoteT(parseT(s.in));
+    let en = roundNoteT(parseT(s.out));
+    if (en < st) en += 720;
+    return { st, en: Math.max(st, en) };
+  }).sort((a, b) => a.st - b.st || a.en - b.en);
+  if (!norm.length) return null;
+  if (norm.length < 2 && !r.handSlots) return null;
+  if (code === 'T') norm[0].st = Math.max(480, norm[0].st);
+  else if (code === 'A' || code === 'B' || code === 'S') norm[0].st = norm[0].st <= 450 ? Math.max(300, norm[0].st) : Math.max(480, norm[0].st);
+  const regEnd = code === 'S' ? 780 : code === 'P' ? 960 : 1020;
+  let work = 0, lunchBrk = 0, after = 0, gap = 0;
+  norm.forEach((sl, i) => {
+    const br = slotAutoBrk(sl.st, sl.en, code, cat, r);
+    lunchBrk += br;
+    work += Math.max(0, sl.en - sl.st - br);
+    if (code !== 'S' && sl.en > regEnd) after += Math.max(0, sl.en - Math.max(sl.st, regEnd));
+    if (i) gap += Math.max(0, sl.st - norm[i - 1].en);
+  });
+  const st = norm[0].st, en = norm[norm.length - 1].en;
+  const hb = parseH(r.brk);
+  let brk;
+  if (hb === null) brk = gap + lunchBrk;
+  else { brk = hb; work = Math.max(0, en - st - brk); }
+  const trainee = cat === '研修生' && code !== 'P';
+  // 1枠の日と同じ。定時の終わりより後が残業。1日8時間の上限は研修生だけ。
+  let ot = code === 'S' ? 0 : Math.min(work, after);
+  let reg = Math.max(0, work - ot);
+  if (trainee && reg > 480) { ot += reg - 480; reg = 480; }
+  return { st, en, brk, work, reg, ot, wot: 0, mult: code === 'P' ? 1 : null };
+}
+
 function calcDay(r, cat){
+  const slots = rowSlots(r);
+  if (slots.length >= 2) return calcSlotDay(r, cat, slots);
+  if (r && r.handSlots && r.code && r.code !== '有' && parseT(r.in) !== null && parseT(r.out) !== null)
+    return calcSlotDay(r, cat, [{ in: r.in, out: r.out }]);
   const code = r.code, inM = parseT(r.in), outM = parseT(r.out);
   if (!code || inM === null || outM === null) return null;
   const ri = roundIn(inM), ro = roundOut(outM);
@@ -767,14 +899,14 @@ $('#btnCopyAll').onclick = () => {
 function blankRows(){
   const { s, e } = period(), out = [];
   for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1))
-    out.push({ date: ymd(d), dow: DOW[d.getDay()], code:'', in:'', out:'', brk:'', special:false, note:'' });
+    out.push({ date: ymd(d), dow: DOW[d.getDay()], code:'', in:'', out:'', brk:'', special:false, note:'', slots: [] });
   return out;
 }
 function draftKey(){ return 'tc_draft_' + $('#name').value + '_' + period().start; }
 function saveDraft(){ if ($('#name').value) LS.set(draftKey(), S.rows.map(({_c, ...r}) => r)); }
 function loadDraft(){
   const d = LS.get(draftKey(), null), base = blankRows();
-  if (d) base.forEach(r => { const x = d.find(y => y.date === r.date); if (x) Object.assign(r, x); });
+  if (d) base.forEach(r => { const x = d.find(y => y.date === r.date); if (x) Object.assign(r, x); syncSlotEnds(r); r.note = stripSlotNote(r.note); });
   S.rows = base;
   $('#prevWeek').value = LS.get(prevWeekKey(), '');
   const yv = LS.get(yuKey(), {});
@@ -790,22 +922,34 @@ function render(){
     const [, mm, dd] = r.date.split('-').map(Number);
     const dowCls = r.dow === '日' ? 'sun' : r.dow === '土' ? 'sat' : '';
     const flag = r.inHand || r.outHand || r.flag;
+    const slots = displaySlots(r);
+    const multi = slots.length >= 2;
+    if (multi) syncSlotEnds(r);
     const div = document.createElement('div');
     div.dataset.i = i;
-    div.className = 'day' + (r.code === '有' ? ' yu' : !r.code ? ' hol' : '') + (flag ? ' flag' : '');
+    div.className = 'day' + (r.code === '有' ? ' yu' : !r.code ? ' hol' : '') + (flag ? ' flag' : '') + (multi ? ' multi' : '');
+    const slotHtml = multi ? `<div class="slots">${slots.map((s, si) => `
+        <div class="slot">
+          <span class="lb">${si === 0 ? '午前' : si === 1 ? '午後' : (si + 1)}</span>
+          <input data-slot="${si}" data-sk="in" inputmode="numeric" placeholder="開始" value="${esc(s.in)}">
+          <input data-slot="${si}" data-sk="out" inputmode="numeric" placeholder="終了" value="${esc(s.out)}">
+          <button type="button" class="del" data-del="${si}" aria-label="この枠を消す">消</button>
+        </div>`).join('')}</div>` : '';
     div.innerHTML = `
       <div class="d1">
         <div class="dt">${mm}/${dd}<small class="${dowCls}">${r.dow}</small></div>
         <select data-k="code">${(cat === 'パート' ? ['','P','有'] : noYu(cat) ? ['','T','A','B','S'] : ['','T','A','B','S','有']).map(c => `<option value="${c}" ${r.code===c?'selected':''}>${c === '有' ? '有休' : c||'休'}</option>`).join('')}</select>
-        <input data-k="in" inputmode="numeric" placeholder="出勤" value="${esc(r.in)}" class="${r.inHand?'hand':''}">
-        <input data-k="out" inputmode="numeric" placeholder="退勤" value="${esc(r.out)}" class="${r.outHand?'hand':''}">
+        <input data-k="in" inputmode="numeric" placeholder="出勤" value="${esc(r.in)}" class="${r.inHand?'hand':''}" ${multi ? 'readonly' : ''}>
+        <input data-k="out" inputmode="numeric" placeholder="退勤" value="${esc(r.out)}" class="${r.outHand?'hand':''}" ${multi ? 'readonly' : ''}>
         <input data-k="brk" class="brk" inputmode="decimal" placeholder="自動" value="${esc(r.brk)}">
       </div>
+      ${slotHtml}
+      ${r.code && r.code !== '有' ? `<button type="button" class="addslot" data-add="${i}">＋午後を追加</button>` : ''}
       <div class="d2">
-        ${r.inHand ? '<span class="badge">出勤 手書き</span>' : ''}${r.outHand ? '<span class="badge">退勤 手書き</span>' : ''}${r.flag ? '<span class="badge">要確認</span>' : ''}
+        ${r.inHand ? '<span class="badge">出勤 手書き</span>' : ''}${r.outHand ? '<span class="badge">退勤 手書き</span>' : ''}${r.flag ? '<span class="badge">要確認</span>' : ''}${multi ? '<span class="badge">中抜け</span>' : ''}
         <span id="res${i}"></span>
         ${cat === '研修生' ? `<label class="sp"><input type="checkbox" data-k="special" ${r.special?'checked':''}>休憩特例</label>` : ''}
-        <div class="nt"><input data-k="note" placeholder="備考" value="${esc(r.note)}"></div>
+        <div class="nt"><input data-k="note" placeholder="備考" value="${esc(stripSlotNote(r.note))}"></div>
       </div>`;
     div.querySelectorAll('[data-k]').forEach(inp => {
       const k = inp.dataset.k;
@@ -813,7 +957,7 @@ function render(){
       inp.addEventListener(ev, () => {
         r[k] = inp.type === 'checkbox' ? inp.checked : inp.value;
         if (k === 'code') { div.classList.toggle('hol', !r.code); div.classList.toggle('yu', r.code === '有'); }
-        if (k === 'code' && r.code === '有') { r.in = ''; r.out = ''; r.brk = ''; div.querySelectorAll('[data-k=in],[data-k=out],[data-k=brk]').forEach(x => x.value = ''); }
+        if (k === 'code' && r.code === '有') { r.in = ''; r.out = ''; r.brk = ''; r.slots = []; div.querySelectorAll('[data-k=in],[data-k=out],[data-k=brk]').forEach(x => x.value = ''); render(); return; }
         if ((k === 'in' || k === 'out') && r.in && r.out && !r.code) {
           r.code = defCode(); div.querySelector('[data-k=code]').value = r.code; div.classList.remove('hol');
         }
@@ -822,41 +966,172 @@ function render(){
           const l = S.sum.yuLeft;
           msg('#msgIn', l < 0 ? 'err' : 'ok', l < 0 ? `有給の残りが足りません（残り ${l}日）。` : `${r.date.slice(5).replace('-','/')} を有給にしました。有給の残りは ${l}日です。`);
         }
+        if (k === 'code') render();
       });
       if (k === 'in' || k === 'out') inp.addEventListener('blur', () => {
         const m = parseT(inp.value); if (m !== null) { inp.value = fmtT(m); r[k] = inp.value; recalc(); }
       });
     });
+    div.querySelectorAll('[data-slot]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const si = +inp.dataset.slot, sk = inp.dataset.sk;
+        if (!r.slots) r.slots = rowSlots(r);
+        if (!r.slots[si]) r.slots[si] = { in: '', out: '' };
+        r.slots[si][sk] = inp.value;
+        syncSlotEnds(r);
+        recalc();
+      });
+      inp.addEventListener('blur', () => {
+        const m = parseT(inp.value); if (m !== null) { inp.value = fmtT(m); }
+        const si = +inp.dataset.slot, sk = inp.dataset.sk;
+        if (r.slots && r.slots[si] && m !== null) r.slots[si][sk] = fmtT(m);
+        syncSlotEnds(r);
+        const inEl = div.querySelector('[data-k=in]'), outEl = div.querySelector('[data-k=out]');
+        if (inEl) inEl.value = r.in || '';
+        if (outEl) outEl.value = r.out || '';
+        recalc();
+      });
+    });
+    div.querySelectorAll('[data-del]').forEach(btn => btn.onclick = () => {
+      const si = +btn.dataset.del;
+      const next = displaySlots(r).filter((_, j) => j !== si);
+      if (next.length >= 2) { r.slots = next; syncSlotEnds(r); }
+      else if (next.length === 1) { r.slots = []; r.in = next[0].in; r.out = next[0].out; r.handSlots = true; }
+      else { r.slots = []; r.in = ''; r.out = ''; }
+      render();
+    });
+    const add = div.querySelector('[data-add]');
+    if (add) add.onclick = () => {
+      const cur = displaySlots(r);
+      if (cur.length >= 2) r.slots = cur.concat([{ in: '', out: '' }]);
+      else r.slots = [{ in: r.in || '', out: r.out || '' }, { in: '', out: '' }];
+      r.handSlots = true;
+      if (!r.code) r.code = defCode();
+      render();
+    };
     box.appendChild(div);
   });
   recalc();
 }
 
 /* ---------- 取り込み（写真の読み取り結果・文字） ---------- */
-function applyDays(list){   // [{m?, d, in, out, inHand, outHand, flag, note}]
+function mergeDayList(list){
+  const map = new Map();
+  (list || []).forEach(x => {
+    const key = (x.m || '') + '/' + x.d;
+    const prev = map.get(key);
+    const slots = cleanSlots(x.slots && x.slots.length ? x.slots : (x.in || x.out ? [{ in: x.in, out: x.out }] : []));
+    if (!prev) {
+      map.set(key, Object.assign({}, x, { slots: slots.slice() }));
+      return;
+    }
+    prev.slots = prev.slots.concat(slots);
+    if (x.yu) prev.yu = true;
+    if (x.brk !== undefined && x.brk !== '') prev.brk = x.brk;
+    if (x.note) prev.note = prev.note ? prev.note + ' / ' + x.note : x.note;
+    prev.inHand = prev.inHand || x.inHand;
+    prev.outHand = prev.outHand || x.outHand;
+    prev.flag = prev.flag || x.flag;
+  });
+  return [...map.values()].map(x => {
+    const slots = cleanSlots(x.slots);
+    if (slots.length >= 2) { x.slots = slots; x.in = slots[0].in; x.out = slots[slots.length - 1].out; }
+    else { x.slots = []; if (slots[0]) { x.in = slots[0].in; x.out = slots[0].out; } }
+    return x;
+  });
+}
+function slotsFromOcrRow(x){
+  if (!x || typeof x !== 'object') return [];
+  const bags = [x.slots, x.pairs, x.segments, x.ranges, x.timeslots];
+  for (const bag of bags) {
+    if (!Array.isArray(bag) || !bag.length) continue;
+    if (typeof bag[0] === 'string' || typeof bag[0] === 'number') {
+      const pairs = parseSlotPairs(bag.join(' '));
+      if (pairs.length) return cleanSlots(pairs);
+      if (bag.length >= 4 && bag.length % 2 === 0) {
+        const out = [];
+        for (let i = 0; i < bag.length; i += 2) out.push({ in: bag[i], out: bag[i + 1] });
+        return cleanSlots(out);
+      }
+    } else {
+      const slots = cleanSlots(bag.map(s => ({ in: s.in || s.start || s.from || s[0], out: s.out || s.end || s.to || s[1] })));
+      if (slots.length) return slots;
+    }
+  }
+  const text = [x.line, x.text, x.raw, x.note, x.in2 && x.out2 ? (x.in2 + '-' + x.out2) : ''].filter(Boolean).join(' ');
+  const pairs = cleanSlots(parseSlotPairs(text));
+  const base = cleanSlots([{ in: x.in, out: x.out }]);
+  const seen = new Set();
+  const merged = [];
+  base.concat(pairs).forEach(s => {
+    const k = s.in + '-' + s.out;
+    if (seen.has(k)) return;
+    seen.add(k); merged.push(s);
+  });
+  if (merged.length) return merged;
+  return base;
+}
+function normalizeOcrResult(result){
+  const src = result || {};
+  const rows = Array.isArray(src) ? src : (src.rows || src.days || []);
+  const list = rows.map(x => {
+    const slots = slotsFromOcrRow(x);
+    const day = x.day != null ? x.day : x.d;
+    return {
+      m: x.m || x.month, d: +day, yu: !!(x.yu || /有給|有休/.test(String(x.note || ''))),
+      in: slots[0] ? slots[0].in : (x.in || ''), out: slots.length ? slots[slots.length - 1].out : (x.out || ''),
+      slots, brk: x.brk, inHand: !!x.inHand, outHand: !!x.outHand, flag: !!(x.flag || x.uncertain), note: x.note || ''
+    };
+  }).filter(x => x.d);
+  const text = [src.text, src.raw, src.lines, src.transcript].filter(v => typeof v === 'string' && v.trim()).join('\n');
+  if (text) {
+    const parsed = parsePaste(text);
+    parsed.forEach(p => {
+      const hit = list.find(x => x.d === p.d && (!p.m || !x.m || x.m === p.m));
+      if (!hit) list.push(p);
+      else if ((p.slots || []).length > (hit.slots || []).length) Object.assign(hit, p);
+    });
+  }
+  return mergeDayList(list);
+}
+
+function applyDays(list){   // [{m?, d, in, out, slots, inHand, outHand, flag, note}]
   let n = 0;
-  list.forEach(x => {
+  mergeDayList(list).forEach(x => {
     let row;
     if (x.m) row = S.rows.find(r => { const [, mm, dd] = r.date.split('-').map(Number); return mm === x.m && dd === x.d; });
     else row = S.rows.find(r => +r.date.split('-')[2] === x.d);
     if (!row) return;
-    if (x.yu) { Object.assign(row, { code: '有', in: '', out: '', brk: '', flag: false, inHand: false, outHand: false }); n++; return; }
+    if (x.yu) { Object.assign(row, { code: '有', in: '', out: '', brk: '', slots: [], flag: false, inHand: false, outHand: false }); n++; return; }
     if (row.code === '有') row.code = '';
-    const inM = parseT(x.in), outM = parseT(x.out);
-    row.in = inM !== null ? fmtT(inM) : '';
-    row.out = outM !== null ? fmtT(outM < 720 && inM !== null && outM <= inM ? outM + 720 : outM) : '';
+    const slots = cleanSlots(x.slots);
+    if (slots.length >= 2) {
+      row.slots = slots;
+      row.in = slots[0].in;
+      row.out = slots[slots.length - 1].out;
+      row.handSlots = true;
+    } else {
+      row.slots = [];
+      row.handSlots = false;
+      const inM = parseT(x.in), outM = parseT(x.out);
+      row.in = inM !== null ? fmtT(inM) : '';
+      row.out = outM !== null ? fmtT(outM < 720 && inM !== null && outM <= inM ? outM + 720 : outM) : '';
+    }
     if (x.brk !== undefined && x.brk !== '') row.brk = x.brk;
     if (!row.code && (row.in || row.out)) row.code = defCode();
     row.inHand = !!x.inHand; row.outHand = !!x.outHand;
     row.flag = !!x.flag || (row.code && (!row.in || !row.out));
     const odd = [];
     const iM = parseT(row.in), oM = parseT(row.out);
-    const late = row.code === 'P' ? 555 : 470;
-    if (iM !== null && (iM > late || iM < 270)) odd.push('出勤時刻');
-    if (oM !== null && (oM < 900 || oM > 1260)) odd.push('退勤時刻');
-    if (row.code && (iM === null || oM === null)) odd.push(iM === null ? '出勤の打刻なし' : '退勤の打刻なし');
+    const multi = row.slots && row.slots.length >= 2;
+    if (!multi) {
+      const late = row.code === 'P' ? 555 : 470;
+      if (iM !== null && (iM > late || iM < 270)) odd.push('出勤時刻');
+      if (oM !== null && (oM < 900 || oM > 1260)) odd.push('退勤時刻');
+      if (row.code && (iM === null || oM === null)) odd.push(iM === null ? '出勤の打刻なし' : '退勤の打刻なし');
+    } else if (row.code && (!row.in || !row.out)) odd.push(!row.in ? '出勤の打刻なし' : '退勤の打刻なし');
     if (odd.length) { row.flag = true; if (!x.note) x.note = odd.join('・') + 'がいつもと違う'; }
-    if (x.note) row.note = x.note;
+    if (x.note) row.note = stripSlotNote(x.note);
     n++;
   });
   render();
@@ -875,22 +1150,30 @@ function parsePaste(txt){
       if (!dd || +dd[1] < 1 || +dd[1] > 31) return;
       d = +dd[1]; rest = t.slice(dd[0].length);
     }
+    const pairs = parseSlotPairs(rest);
     const times = rest.match(/\d{1,2}:\d{2}/g) || [];
     const bk = rest.match(/休憩\s*([\d.:]+)/);
     const yu = /有給|有休/.test(rest);
     if (!times.length && !yu && !/休|なし/.test(rest)) return;
-    out.push({ m, d, yu, in: times[0] || '', out: times[1] || '', brk: bk ? bk[1] : undefined,
+    const slots = pairs.length >= 2 ? cleanSlots(pairs) : [];
+    out.push({ m, d, yu, slots,
+      in: slots.length ? slots[0].in : (pairs[0] ? pairs[0].in : (times[0] || '')),
+      out: slots.length ? slots[slots.length - 1].out : (pairs[0] ? pairs[0].out : (times[1] || '')),
+      brk: bk ? bk[1] : undefined,
       inHand: /手書き/.test(rest) && !/退勤手書き/.test(rest),
       outHand: /退勤手書き/.test(rest),
       flag: /\?|？|要確認/.test(rest) });
   });
-  return out;
+  return mergeDayList(out);
 }
 function rowsToText(){
-  return S.rows.filter(r => r.code || r.in || r.out).map(r => {
+  return S.rows.filter(r => r.code || r.in || r.out || (r.slots && r.slots.length)).map(r => {
     const [, mm, dd] = r.date.split('-').map(Number);
     if (r.code === '有') return `${mm}/${dd}(${r.dow}) 有給`;
-    return `${mm}/${dd}(${r.dow}) ${r.in || '--:--'}-${r.out || '--:--'}` + (r.brk ? ` 休憩${r.brk}` : '') + (r.flag ? ' 要確認' : '') + (r.note ? ' ' + r.note.replace(/要確認/g,'') : '');
+    const slots = rowSlots(r);
+    const body = slots.length >= 2 ? slotsText(slots) : `${r.in || '--:--'}-${r.out || '--:--'}`;
+    const note = stripSlotNote(r.note);
+    return `${mm}/${dd}(${r.dow}) ${body}` + (r.brk ? ` 休憩${r.brk}` : '') + (r.flag ? ' 要確認' : '') + (note ? ' ' + note.replace(/要確認/g,'') : '');
   }).join('\n');
 }
 
@@ -964,7 +1247,7 @@ $('#file').onchange = async e => {
       if (isPdf && f.size > 15e6) throw new Error('PDFが大きすぎます（15MBまで）');
       const data = isPdf ? await fileToB64(f) : await shrink(f);
       const j = await api('ocr', { name: $('#name').value, periodStart: p.start, periodEnd: p.end, mime: isPdf ? 'application/pdf' : 'image/jpeg', data });
-      const rows = (j.result.rows || []).map(x => ({ d: +x.day, in: x.in, out: x.out, inHand: x.inHand, outHand: x.outHand, flag: x.uncertain, note: x.note }));
+      const rows = normalizeOcrResult(j.result);
       total += applyDays(rows);
       if (j.result.name && j.result.name.replace(/\s/g,'') && !$('#name').value.includes(j.result.name.replace(/\s/g,'').slice(0,2)))
         msg('#msgIn', 'info', `カードの氏名は「${esc(j.result.name)}」と読めました。選んだ氏名と合っているか確認してください。`);
@@ -975,7 +1258,8 @@ $('#file').onchange = async e => {
   // 読み取り結果を文字で見せる（ここで直して「反映する」もできる）
   $('#pasteBox').classList.remove('hide');
   $('#pasteText').value = rowsToText();
-  msg('#msgIn', 'ok', `${total}日分を読み取りました。下の文字と黄色の行（手書き・要確認）をカードと見比べてください。`);
+  const split = S.rows.filter(r => rowSlots(r).length >= 2).length;
+  msg('#msgIn', 'ok', `${total}日分を読み取りました。` + (split ? `中抜けの日が ${split}日あります。午前・午後の枠をノートと見比べてください。` : '下の文字と黄色の行（手書き・要確認）をカードと見比べてください。'));
 };
 
 $('#btnPaste').onclick = () => {
@@ -1002,7 +1286,7 @@ $('#btnParse').onclick = () => {
   }
   // 文字の内容で、その期間の日を置き換える（文字から消した日は休みに戻す）
   S.rows.forEach(r => { const [, mm, dd] = r.date.split('-').map(Number);
-    if (!list.some(x => x.d === dd && (!x.m || x.m === mm))) { r.in = ''; r.out = ''; r.code = ''; r.brk = ''; r.flag = false; r.inHand = r.outHand = false; } });
+    if (!list.some(x => x.d === dd && (!x.m || x.m === mm))) { r.in = ''; r.out = ''; r.code = ''; r.brk = ''; r.slots = []; r.handSlots = false; r.flag = false; r.inHand = r.outHand = false; } });
   const n = applyDays(list);
   const out = list.length - n;
   msg('#msgIn', n ? 'ok' : 'err', n
@@ -1013,6 +1297,7 @@ $('#btnPasteClear').onclick = () => { $('#pasteText').value = ''; $('#pasteText'
 $('#btnClear').onclick = () => {
   if (!confirm('この期間の入力を消しますか？（保存済みのデータは消えません）')) return;
   S.rows = blankRows(); render(); $('#pasteText').value = ''; msg('#msgIn', 'ok', 'クリアしました');
+
 };
 $('#btnLoad').onclick = async () => {
   if (!$('#name').value) return msg('#msgIn', 'err', '先に氏名を選んでください');
@@ -1021,7 +1306,13 @@ $('#btnLoad').onclick = async () => {
     const j = await api('load', { name: $('#name').value, periodStart: period().start });
     if (!j.rows.length) return msg('#msgIn', 'info', 'この期間の保存データはありません');
     S.rows = blankRows();
-    j.rows.forEach(x => { const r = S.rows.find(y => y.date === x.date); if (r) Object.assign(r, { code: x.code, in: x.in, out: x.out, brk: x.brk || '', special: !!x.special, note: x.note || '' }); });
+    j.rows.forEach(x => {
+      const r = S.rows.find(y => y.date === x.date); if (!r) return;
+      Object.assign(r, { code: x.code, in: x.in, out: x.out, brk: x.brk || '', special: !!x.special, note: x.note || '', slots: Array.isArray(x.slots) ? x.slots : [] });
+      syncSlotEnds(r);
+      r.handSlots = rowSlots(r).length >= 2;
+      r.note = stripSlotNote(r.note);
+    });
     render(); msg('#msgIn', 'ok', `保存済みの ${j.rows.length}日分を開きました`);
   } catch (e) { msg('#msgIn', 'err', esc(e.message)); }
 };
@@ -1044,12 +1335,13 @@ $('#btnSave').onclick = async () => {
   const flagged = S.rows.filter(r => r._c && r.flag).length;
   if (flagged && !confirm(`「要確認」の日が ${flagged}日あります。確認済みとして保存しますか？`)) return;
   const pr = period(), rate = S.cfg.rate;
+  S.rows.forEach(syncSlotEnds);
   const rows = S.rows.filter(r => r._c).map(r => {
     const c = r._c, base = c.reg / 60 * p.wage, otPay = (c.ot + c.wot) / 60 * p.wage * (c.mult || rate);
     return { date: r.date, dow: r.dow, code: r.code, in: r.in, out: r.out, start: fmtT(c.st), end: fmtT(c.en), brk: fmtH(c.brk), special: !!r.special,
       regHM: fmtH(c.reg), otHM: fmtH(c.ot + c.wot), regH: dec(c.reg), otH: dec(c.ot + c.wot),
       base: Math.round(base), otPay: Math.round(otPay), total: Math.round(base + otPay),
-      note: [r.note, c.wot ? '週40h超 ' + fmtH(c.wot) : '', r.inHand ? '出勤手書き' : '', r.outHand ? '退勤手書き' : ''].filter(Boolean).join(' / ') };
+      note: [stripSlotNote(r.note), rowSlots(r).length >= 2 ? slotsText(rowSlots(r)) : '', c.wot ? '週40h超 ' + fmtH(c.wot) : '', r.inHand ? '出勤手書き' : '', r.outHand ? '退勤手書き' : ''].filter(Boolean).join(' / ') };
   });
   const s = S.sum;
   const summary = { days: s.days, T: s.cnt.T, A: s.cnt.A, B: s.cnt.B, S: s.cnt.S, P: s.cnt.P,
