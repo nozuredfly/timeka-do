@@ -277,7 +277,7 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
       <div><label>出勤：何分より前か</label><input id="r_bufIn" type="number" inputmode="numeric"></div>
       <div><label>退勤：片付けの分</label><input id="r_bufOut" type="number" inputmode="numeric"></div>
     </div>
-    <label class="sp" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="r_weekly" style="width:20px;height:20px">研修生は「1日8時間・週40時間（月〜日）」を超えた分を残業にする</label>
+    <label class="sp" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="r_weekly" style="width:20px;height:20px">研修生は「週40時間（月〜日）」を超えた分も残業にする</label>
     <button class="btn" id="btnRule" style="margin-top:10px">保存</button>
     <p class="note" id="ruleText"></p>
   </div>
@@ -289,10 +289,10 @@ table.sum tr.big td{font-size:17px;color:var(--pri)}
       退勤：早退・定時・残業とも、打刻から片付け15分を引いて :00/:30 に切り捨て。16:30→16:00、16:52→16:30、17:15→17:00、17:45→17:30。<br>
       T：8:00〜17:00。8:00前の打刻は8:00から。17:00より後は残業（30分単位）。<br>
       A・B・S：5:00〜7:30の間は打刻の次の区切りから。7:30より後は8:00から。S は13:00まで、8:00〜9:00の休憩は有給。<br>
-      P（パート）：9:00〜16:00。昼1時間は無給。16:00以降は延長（割増なし）。<br>
+      P（パート）：9:00〜16:00。パートさんは9:00より前の打刻なら9:00から（8:50→9:00）。昼1時間は無給。16:00以降は延長（割増なし）。<br>
       休憩（無給）：昼12:00〜13:00。研修生はさらに10:00〜10:30・15:00〜15:30（取れなかった日は「特例」にチェック）。<br>
-      1日に時間帯が2つ以上ある日（手書きノートの中抜け）：各枠の時間を足して実働にします。枠のあいだは休憩です。1つの枠が12:00〜13:00をまたぐときだけ、その枠から昼休みを引きます。ノートの時刻はすでに区切りがよいので、打刻の15分そろえはしません。1日8時間を超えた分は残業です。<br>
-      研修生：1日8時間を超えた分と、週（月〜日）40時間を超えた分が残業（割増）。<br>
+      1日に時間帯が2つ以上ある日（手書きノートの中抜け）：各枠の時間を足して実働にします。枠のあいだは休憩です。1つの枠が12:00〜13:00をまたぐときだけ、その枠から昼休みを引きます。ノートの時刻はすでに区切りがよいので、打刻の15分そろえはしません。残業は1枠の日と同じです。<br>
+      残業（割増）：17:00より後の分（研修生も同じ。研修生は定時内が1日7時間）。研修生は1日8時間・週（月〜日）40時間を超えた分も残業。<br>
       割増率はスプレッドシートの「設定」シート。
     </p>
     <p class="note" id="cfgText"></p>
@@ -691,13 +691,10 @@ function calcSlotDay(r, cat, slots){
   if (hb === null) brk = gap + lunchBrk;
   else { brk = hb; work = Math.max(0, en - st - brk); }
   const trainee = cat === '研修生' && code !== 'P';
-  let reg, ot;
-  if (trainee && S.rule.weekly) {
-    reg = Math.min(work, 480); ot = work - reg;
-  } else {
-    ot = code === 'S' ? 0 : Math.max(Math.max(0, work - 480), Math.min(work, after));
-    reg = Math.max(0, work - ot);
-  }
+  // 1枠の日と同じ。定時の終わりより後が残業。1日8時間の上限は研修生だけ。
+  let ot = code === 'S' ? 0 : Math.min(work, after);
+  let reg = Math.max(0, work - ot);
+  if (trainee && reg > 480) { ot += reg - 480; reg = 480; }
   return { st, en, brk, work, reg, ot, wot: 0, mult: code === 'P' ? 1 : null };
 }
 
@@ -714,6 +711,8 @@ function calcDay(r, cat){
   else if (code === 'A' || code === 'B' || code === 'S') st = ri <= 450 ? Math.max(300, ri) : Math.max(480, ri);
   else if (code === 'P') st = Math.max(540, ri);
   else return null;
+  // パートさん：9:00より前の打刻は9:00から（区分がTで入っていても同じ。2026-12-22 野副さん決定）
+  if ((code === 'P' || /^パート/.test(cat || '')) && inM < 540) st = 540;
   const en = Math.max(st, ro);
   const trainee = cat === '研修生' && code !== 'P';
   const regEnd = code === 'S' ? 780 : code === 'P' ? 960 : 1020;     // S 13:00 / P 16:00 / その他 17:00
@@ -729,16 +728,13 @@ function calcDay(r, cat){
   const hb = parseH(r.brk);
   const brk = hb === null ? autoBrk : hb;
   const work = Math.max(0, en - st - brk);
-  let reg, ot;
-  if (trainee && S.rule.weekly) {               // 研修生：1日8時間を超えた分が残業
-    reg = Math.min(work, 480); ot = work - reg;
-  } else {                                      // その他：定時の終わりより後が残業
-    const re = Math.min(en, regEnd);
-    let regBrk = brkTo(re);
-    if (hb !== null) regBrk = Math.min(hb, Math.max(0, re - st));          // 手で入れた休憩は定時内から引く
-    reg = Math.min(work, Math.max(0, re - st - regBrk));
-    ot = code === 'S' ? 0 : Math.max(0, work - reg);
-  }
+  // 全区分（研修生も）：定時の終わり（17:00など）より後が残業。研修生の1日の定時内は8時間まで。
+  // 研修生は休憩が2時間なので、8:00〜17:00で定時内7時間、17:30からが残業（×割増率）。
+  const re = Math.min(en, regEnd);
+  let regBrk = brkTo(re);
+  if (hb !== null) regBrk = Math.min(hb, Math.max(0, re - st));          // 手で入れた休憩は定時内から引く
+  let reg = Math.min(work, trainee ? 480 : Infinity, Math.max(0, re - st - regBrk));
+  const ot = code === 'S' ? 0 : Math.max(0, work - reg);
   return { st, en, brk, work, reg, ot, wot: 0, mult: code === 'P' ? 1 : null };
 }
 
